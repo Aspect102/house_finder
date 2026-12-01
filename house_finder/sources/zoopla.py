@@ -35,6 +35,12 @@ _IMG_RE = re.compile(r'<img[^>]+src="([^"]+)"')
 _AVAIL_RE = re.compile(
     r"(available\s+(?:from|now|immediately)[^<.]{0,40})", re.IGNORECASE
 )
+# Zoopla advertises how many results exist; used to know when we have them all.
+_TOTAL_RE = re.compile(
+    r'data-testid="total-results"[^>]*>\s*([\d,]+)\s+results?', re.IGNORECASE
+)
+_TOTAL_JSON_RE = re.compile(r'"totalResults"\s*:\s*(\d+)')
+_PAGE_MAX_RE = re.compile(r'"pageNumberMax"\s*:\s*(\d+)')
 _TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -42,9 +48,6 @@ class ZooplaSource(BaseSource):
     name = "zoopla"
     base_url = "https://www.zoopla.co.uk"
     needs_browser = True
-    # Browser-rendered: the number of cards parsed varies run-to-run (lazy
-    # loading), so a "complete" fetch must not be used to delist.
-    delist_reliable = False
 
     def search_url(self, query: SearchQuery, *, page: int = 1) -> str:
         parts = [
@@ -62,14 +65,41 @@ class ZooplaSource(BaseSource):
             parts.append(f"&pn={page}")
         return "".join(parts)
 
+    @staticmethod
+    def _total_results(html: str) -> int | None:
+        """Zoopla's advertised result count, when present."""
+        for pattern in (_TOTAL_RE, _TOTAL_JSON_RE):
+            m = pattern.search(html or "")
+            if m:
+                try:
+                    return int(m.group(1).replace(",", ""))
+                except ValueError:
+                    continue
+        return None
+
+    @staticmethod
+    def _page_max(html: str) -> int | None:
+        """Zoopla's own last-page number, when present."""
+        m = _PAGE_MAX_RE.search(html or "")
+        if not m:
+            return None
+        try:
+            return max(1, int(m.group(1)))
+        except ValueError:
+            return None
+
     def fetch(self, query: SearchQuery) -> list[RawListing]:
         out: list[RawListing] = []
         seen_ids: set[str] = set()
-        completed = False
+        total: int | None = None
+        page_max: int | None = None
         max_pages = max(1, self.settings.max_pages_per_source)
-        for page in range(1, max_pages + 1):
+        page = 1
+        while page <= max_pages:
             if self._at_cap(len(out), query):
                 break
+            if page_max is not None and page > page_max:
+                break  # Zoopla told us how many pages exist; stop there.
             url = self.search_url(query, page=page)
             html = ""
             # Zoopla returns 403 to plain HTTP; go straight to the browser.
@@ -80,17 +110,25 @@ class ZooplaSource(BaseSource):
             except SourceError:
                 log.info("zoopla: browser failed, trying HTTP")
                 html = self.get_text(url)
+            if total is None:
+                total = self._total_results(html)
+            if page_max is None:
+                page_max = self._page_max(html)
+            cards = self._parse_cards(html)
             added = 0
-            for item in self._parse_cards(html):
+            for item in cards:
                 if item.source_id in seen_ids:
                     continue
                 seen_ids.add(item.source_id)
                 out.append(item)
                 added += 1
             if added == 0:
-                completed = True
                 break
-        self.fetch_complete = completed
+            page += 1
+        # Only claim completeness when we actually collected Zoopla's own
+        # advertised total. Lazy-loading occasionally drops a few cards, and a
+        # partial result must never be used to delist.
+        self.fetch_complete = total is not None and len(out) >= total
         return self._apply_cap(out, query)
 
     def _parse_cards(self, html: str) -> list[RawListing]:

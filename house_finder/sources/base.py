@@ -209,12 +209,20 @@ class BaseSource(abc.ABC):
         except ValueError as exc:
             raise SourceError(f"HTTP/JSON error for {url}: {exc}") from exc
 
-    def get_html_with_browser(self, url: str, *, wait_selector: str | None = None) -> str:
-        """Playwright fallback for JS-rendered pages.
+    def get_html_with_browser(
+        self,
+        url: str,
+        *,
+        wait_selector: str | None = None,
+        settle_deadline_ms: int | None = None,
+    ) -> str:
+        """Render a JS-heavy page and return its HTML.
 
-        This behaves like a normal browser request, so it is used for sites
-        that block plain HTTP clients (notably Zoopla). A short settle period
-        plus a scroll lets lazy-loaded result cards render.
+        Used for sites that block plain HTTP clients (notably Zoopla). After
+        the first result card appears we scroll to the bottom repeatedly until
+        the number of ``wait_selector`` matches stops growing, so lazily-loaded
+        cards have all rendered before we snapshot the DOM. That makes the
+        result deterministic instead of "whatever happened to load in time".
         """
         if not self.settings.use_playwright_fallback:
             raise SourceError("Playwright fallback disabled")
@@ -227,6 +235,9 @@ class BaseSource(abc.ABC):
 
         self._throttle()
         timeout_ms = self.settings.request_timeout * 1000
+        settle_ms = max(250, self.settings.browser_settle_ms)
+        if settle_deadline_ms is None:
+            settle_deadline_ms = max(6000, settle_ms * 3)
         launch_kwargs: dict = {"headless": True}
         if self.settings.proxy_url:
             launch_kwargs["proxy"] = {"server": self.settings.proxy_url}
@@ -244,15 +255,66 @@ class BaseSource(abc.ABC):
                         page.wait_for_selector(wait_selector, timeout=min(15000, timeout_ms))
                     except Exception:
                         log.debug("wait_selector %s not found on %s", wait_selector, url)
-                # Trigger lazy-loaded images/cards.
+                # Let in-flight XHRs for the first batch finish.
                 try:
-                    page.mouse.wheel(0, 2000)
-                    page.wait_for_timeout(min(self.settings.browser_settle_ms, 6000))
-                except Exception:  # pragma: no cover - browser quirks
+                    page.wait_for_load_state("networkidle", timeout=min(5000, timeout_ms))
+                except Exception:  # pragma: no cover - busy pages never idle
                     pass
+                self._settle_lazy_content(page, wait_selector, settle_ms, settle_deadline_ms)
                 return page.content()
             finally:
                 browser.close()
+
+    @staticmethod
+    def _settle_lazy_content(
+        page, wait_selector: str | None, settle_ms: int, deadline_ms: int
+    ) -> None:
+        """Scroll to the bottom until the matched element count stabilises.
+
+        Bounded by ``deadline_ms`` and exits early once nothing new appears,
+        so an empty page does not cost the full wait.
+        """
+        deadline = time.monotonic() + deadline_ms / 1000.0
+        last = -1
+        stable = 0
+        empty = 0
+        while time.monotonic() < deadline:
+            try:
+                count = (
+                    page.eval_on_selector_all(wait_selector, "els => els.length")
+                    if wait_selector
+                    else 0
+                )
+            except Exception:  # pragma: no cover - navigation races
+                count = last
+            if count == 0:
+                empty += 1
+                if empty >= 3:
+                    break
+            else:
+                empty = 0
+            if count > 0 and count == last:
+                stable += 1
+                if stable >= 2:
+                    break
+            else:
+                stable = 0
+            last = count
+            # Scroll the document to the bottom (window wheel events can be
+            # lost to a scroll container) to trigger the next lazy batch.
+            try:
+                page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
+            except Exception:  # pragma: no cover
+                pass
+            try:
+                page.mouse.wheel(0, 8000)
+            except Exception:  # pragma: no cover - browser quirks
+                pass
+            page.wait_for_timeout(min(settle_ms, 1200))
+        try:
+            page.wait_for_timeout(min(settle_ms, 1200))
+        except Exception:  # pragma: no cover
+            pass
 
     def absolute(self, url: str) -> str:
         return urljoin(self.base_url, url)

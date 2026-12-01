@@ -613,3 +613,13 @@ def test_run_sync_skips_delisting_for_unreliable_source(monkeypatch):
         rows = {r.source_id: r.is_active for r in s.scalars(select(Listing).where(Listing.source == "fake"))}
     assert rows["A"] is True
     assert rows["B"] is True  # unreliable source must never delist
+
+
+def test_zoopla_total_results_parsing():
+    from house_finder.sources.zoopla import ZooplaSource
+
+    assert ZooplaSource._total_results(
+        '<p data-testid="total-results">35 results</p>'
+    ) == 35
+    assert ZooplaSource._total_results('{"pagination":{"totalResults":1234}}') == 1234
+    assert ZooplaSource._total_results("<html></html>") is None
