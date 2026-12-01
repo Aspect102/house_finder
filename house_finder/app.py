@@ -10,7 +10,11 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import (
+    HTMLResponse,
+    PlainTextResponse,
+    RedirectResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
@@ -19,7 +23,13 @@ from sqlalchemy.orm import Session
 from . import __version__
 from .config import get_settings
 from .db import get_db, init_db
-from .models import Listing, ListingStatus, SearchProfile, SyncRun
+from .models import (
+    Listing,
+    ListingStatus,
+    SearchProfile,
+    SyncRun,
+    SyncSourceResult,
+)
 from .pipeline import duplicate_sources
 from .profiles import (
     params_from_query,
@@ -248,11 +258,27 @@ def _stats_context(db: Session) -> dict:
         .select_from(Listing)
         .where(Listing.is_active.is_(True), Listing.duplicate_of_id.is_(None))
     ) or 0
+    source_health = []
+    if last_run is not None:
+        source_health = [
+            {
+                "source": result.source,
+                "found": result.found,
+                "ok": result.ok,
+                "error": result.error,
+            }
+            for result in db.scalars(
+                select(SyncSourceResult).where(
+                    SyncSourceResult.run_id == last_run.id
+                )
+            ).all()
+        ]
     return {
         "counts": counts,
         "total": sum(counts.values()),
         "active_total": active_total,
         "last_run": last_run,
+        "source_health": source_health,
         "scheduler": get_scheduler(),
         "settings": get_settings(),
     }
@@ -977,3 +1003,88 @@ def api_run_profile(profile_id: int):
     except KeyError as exc:
         raise HTTPException(404, str(exc)) from exc
     return SyncRunOut.model_validate(run)
+
+
+@app.get("/api/source-health")
+def api_source_health(db: Session = Depends(get_db)):
+    """Per-source result of the most recent sync (for dashboards/alerts)."""
+    last_run = db.scalars(
+        select(SyncRun).order_by(SyncRun.started_at.desc()).limit(1)
+    ).first()
+    if last_run is None:
+        return {"last_run": None, "sources": []}
+    rows = db.scalars(
+        select(SyncSourceResult).where(SyncSourceResult.run_id == last_run.id)
+    ).all()
+    return {
+        "last_run": SyncRunOut.model_validate(last_run).model_dump(mode="json"),
+        "sources": [
+            {
+                "source": row.source,
+                "found": row.found,
+                "new": row.new,
+                "ok": row.ok,
+                "error": row.error,
+                "duration_ms": row.duration_ms,
+            }
+            for row in rows
+        ],
+    }
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+def metrics(db: Session = Depends(get_db)):
+    """Prometheus text exposition (no client library needed)."""
+    by_status = db.execute(
+        select(Listing.status, func.count())
+        .where(Listing.duplicate_of_id.is_(None))
+        .group_by(Listing.status)
+    ).all()
+    by_source = db.execute(
+        select(Listing.source, func.count())
+        .where(Listing.is_active.is_(True), Listing.duplicate_of_id.is_(None))
+        .group_by(Listing.source)
+    ).all()
+    total = db.scalar(
+        select(func.count()).select_from(Listing).where(Listing.duplicate_of_id.is_(None))
+    ) or 0
+    active = db.scalar(
+        select(func.count())
+        .select_from(Listing)
+        .where(Listing.is_active.is_(True), Listing.duplicate_of_id.is_(None))
+    ) or 0
+    let_agreed = db.scalar(
+        select(func.count())
+        .select_from(Listing)
+        .where(Listing.let_agreed.is_(True), Listing.duplicate_of_id.is_(None))
+    ) or 0
+    last_run = db.scalars(
+        select(SyncRun).order_by(SyncRun.started_at.desc()).limit(1)
+    ).first()
+
+    out = [
+        "# HELP house_finder_listings_total Listings after cross-source dedupe.",
+        "# TYPE house_finder_listings_total gauge",
+        f"house_finder_listings_total {total}",
+        "# HELP house_finder_listings_active Active (not delisted) listings.",
+        "# TYPE house_finder_listings_active gauge",
+        f"house_finder_listings_active {active}",
+        "# HELP house_finder_listings_let_agreed Listings flagged let agreed.",
+        "# TYPE house_finder_listings_let_agreed gauge",
+        f"house_finder_listings_let_agreed {let_agreed}",
+    ]
+    for status, count in by_status:
+        key = status.value if hasattr(status, "value") else str(status)
+        out.append(f'house_finder_listings_by_status{{status="{key}"}} {count}')
+    for source, count in by_source:
+        out.append(f'house_finder_listings_by_source{{source="{source}"}} {count}')
+    if last_run is not None:
+        started = last_run.started_at.timestamp() if last_run.started_at else 0
+        out += [
+            "# HELP house_finder_last_sync_started_seconds Unix time of the last sync.",
+            "# TYPE house_finder_last_sync_started_seconds gauge",
+            f"house_finder_last_sync_started_seconds {started:.0f}",
+            f"house_finder_last_sync_found {last_run.found}",
+            f"house_finder_last_sync_new {last_run.new}",
+        ]
+    return PlainTextResponse("\n".join(out) + "\n")

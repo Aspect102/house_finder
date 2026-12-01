@@ -668,3 +668,39 @@ def test_sync_ui_is_non_blocking(monkeypatch):
         assert "Syncing" in resp.text
         assert started.get("ok") is True
         assert client.get("/partials/sync-status", params={"min_beds": "6"}).status_code == 200
+
+
+def test_backup_database_creates_and_prunes(tmp_path):
+    import sqlite3
+
+    from house_finder.backup import backup_database
+
+    db = tmp_path / "house.db"
+    con = sqlite3.connect(db)
+    con.execute("create table t(a)")
+    con.execute("insert into t values (1)")
+    con.commit()
+    con.close()
+
+    dest = tmp_path / "backups"
+    dest.mkdir()
+    for i in range(3):
+        (dest / f"house-2026010{i}-000000.db").write_text("x")
+
+    out = backup_database(str(db), dest, keep=2)
+    assert out.exists()
+    assert len(list(dest.glob("house-*.db"))) == 2
+
+
+def test_metrics_and_source_health_endpoints():
+    from fastapi.testclient import TestClient
+
+    from house_finder.app import app
+
+    with TestClient(app) as client:
+        metrics = client.get("/metrics")
+        assert metrics.status_code == 200
+        assert "house_finder_listings_total" in metrics.text
+        health = client.get("/api/source-health")
+        assert health.status_code == 200
+        assert "sources" in health.json()

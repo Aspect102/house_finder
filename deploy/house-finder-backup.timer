@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily House Finder database backup
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+Unit=house-finder-backup.service
+
+[Install]
+WantedBy=timers.target

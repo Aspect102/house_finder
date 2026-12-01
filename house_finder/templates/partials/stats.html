@@ -11,3 +11,9 @@
   <span class="num">{{ 'on' if scheduler else 'off' }}</span>
   <span class="lbl">Scheduler · every {{ settings.sync_interval_minutes }}m</span>
 </div>
+{% if source_health %}
+<div class="stat wide">
+  <span class="num">{{ source_health|selectattr('ok')|list|length }}/{{ source_health|length }}</span>
+  <span class="lbl">Sources ok{% for s in source_health if not s.ok %} · {{ s.source }} ✗{% endfor %}</span>
+</div>
+{% endif %}

@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -197,6 +198,15 @@ def _cmd_transit(args: argparse.Namespace) -> None:
         print(f"  ! {err}")
 
 
+def _cmd_backup(args: argparse.Namespace) -> None:
+    from .backup import backup_database, default_db_path
+
+    db_path = default_db_path()
+    dest_dir = Path(args.dir) if args.dir else Path(db_path).parent / "backups"
+    dest = backup_database(db_path, dest_dir, keep=args.keep or 14)
+    print(f"Backed up to {dest}")
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO,
@@ -256,6 +266,11 @@ def main() -> None:
 
     p_dedupe = sub.add_parser("dedupe", help="Link cross-source duplicate listings")
     p_dedupe.set_defaults(func=_cmd_dedupe)
+
+    p_backup = sub.add_parser("backup", help="Back up the SQLite database")
+    p_backup.add_argument("--dir", type=str, default="", help="Destination directory")
+    p_backup.add_argument("--keep", type=int, default=14, help="Copies to retain")
+    p_backup.set_defaults(func=_cmd_backup)
 
     p_transit = sub.add_parser("transit", help="Manage bus-route (BODS) data")
     p_transit.add_argument("action", choices=["sync", "routes", "geocode"])

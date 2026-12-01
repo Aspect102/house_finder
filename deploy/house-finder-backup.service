@@ -1,0 +1,9 @@
+[Unit]
+Description=House Finder — back up the SQLite database
+After=house-finder.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/house_finder
+EnvironmentFile=-/opt/house_finder/.env
+ExecStart=/opt/house_finder/.venv/bin/python -m house_finder.cli backup --keep 14
