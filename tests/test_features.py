@@ -622,6 +622,18 @@ def test_studentpad_detects_login_gate():
     assert StudentPadSource._login_gate("<div>normal results</div>") is False
 
 
+def test_studentpad_detects_empty_results_page():
+    from house_finder.sources.studentpad import StudentPadSource
+
+    empty = (
+        "<div class='NoResults'><p>Sorry - There are no properties "
+        "matching your criteria,&nbsp;&nbsp;<a href='/Accommodation'>Click here</a>"
+        "</p></div>"
+    )
+    assert StudentPadSource._no_results(empty) is True
+    assert StudentPadSource._no_results("<div>results</div>") is False
+
+
 def test_studentpad_packet_builds_size_filter():
     from house_finder.sources.studentpad import StudentPadSource
     from house_finder.schemas import SearchQuery

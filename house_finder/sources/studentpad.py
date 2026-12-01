@@ -68,6 +68,7 @@ _COORDS_RE = re.compile(r'data-coords="(-?[\d.]+),\s*(-?[\d.]+)"')
 _SKIP_TRANSLATE_RE = re.compile(r'class="[^"]*skiptranslate[^"]*"[^>]*>(.*?)</', re.DOTALL)
 _INCLUDES_CLASS_RE = re.compile(r"\binc[A-Z][A-Za-z]*\b")
 _LOGIN_GATE_RE = re.compile(r"restricted to university students only", re.IGNORECASE)
+_EMPTY_RE = re.compile(r"no properties matching your criteria", re.IGNORECASE)
 
 _AUTH_CHARS = string.ascii_letters + string.digits
 
@@ -190,6 +191,11 @@ class StudentPadSource(BaseSource):
         """True when the results page is the signed-in-students-only wall."""
         return bool(_LOGIN_GATE_RE.search(html or ""))
 
+    @staticmethod
+    def _no_results(html: str) -> bool:
+        """True when the site rendered its empty-results page."""
+        return bool(_EMPTY_RE.search(html or ""))
+
     # ---- search packet ----------------------------------------------
     def _sizes(self, query: SearchQuery) -> list[str]:
         """Map a bed range onto the site's fixed property-size checkboxes."""
@@ -264,6 +270,11 @@ class StudentPadSource(BaseSource):
                 "studentpad: results are restricted to signed-in students \u2014 set "
                 "HF_STUDENTPAD_EMAIL/HF_STUDENTPAD_PASSWORD or HF_STUDENTPAD_COOKIE"
             )
+            return []
+        if not listings and _EMPTY_RE.search(html):
+            # The server rendered its "no properties matching" page; there is
+            # nothing to page through, so skip the fragment requests.
+            log.info("studentpad: the site returned no matching properties")
             return []
         request_id, pfs = self._paging_tokens(html)
 
