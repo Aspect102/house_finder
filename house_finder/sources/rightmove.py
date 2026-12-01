@@ -194,6 +194,11 @@ class RightmoveSource(BaseSource):
         property_url = str(p.get("propertyUrl") or f"/properties/{pid}")
         property_url = property_url.split("#", 1)[0]
 
+        # Rightmove sometimes exposes a structured let-agreed flag/label;
+        # pass True only (never False) so the text detector still runs.
+        label = str(p.get("productLabel") or p.get("product_label") or "").lower()
+        let_agreed = bool(p.get("letAgreed")) or "let agreed" in label
+
         return RawListing(
             source=self.name,
             source_id=pid,
@@ -214,6 +219,7 @@ class RightmoveSource(BaseSource):
             tenancy_start=available,
             description=summary,
             image_url=image_url,
+            let_agreed=let_agreed or None,
             raw=p,
         )
 

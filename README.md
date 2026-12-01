@@ -49,7 +49,10 @@ frequently serves an anti-bot challenge.
   Data Service (BODS)** and **NaPTAN**, cached locally and refreshed on a timer.
 - **Scheduler** — internal APScheduler interval, or run one-shot syncs from
   cron/systemd.
-- **Notifications** — email (SMTP) and webhook (Discord/Slack) for new matches.
+- **Notifications** — email (SMTP) and webhook (Discord/Slack) for new matches
+  and price drops.
+- **Ops** — Prometheus `/metrics`, a `/api/source-health` endpoint, and
+  `house_finder.cli backup` (with a daily systemd timer) for the SQLite DB.
 - **REST API + HTMX web UI**.
 
 ## Quick start

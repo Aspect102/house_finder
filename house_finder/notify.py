@@ -28,15 +28,36 @@ def _build_message(listings: list[Listing]) -> str:
     return "\n".join(lines)
 
 
-def notify_new_listings(listings: list[Listing]) -> None:
-    if not listings:
-        return
+def _dispatch(body: str, subject: str) -> None:
     settings = get_settings()
-    body = _build_message(listings)
     if settings.webhook_url:
         _send_webhook(settings.webhook_url, body)
     if settings.smtp_host and settings.email_to:
-        _send_email(body)
+        _send_email(body, subject)
+
+
+def notify_new_listings(listings: list[Listing]) -> None:
+    if not listings:
+        return
+    _dispatch(_build_message(listings), "House Finder: new listings")
+
+
+def notify_price_drops(listings: list[Listing]) -> None:
+    if not listings:
+        return
+    lines = [f"{len(listings)} Bath listing(s) dropped in price:", ""]
+    for listing in listings[:25]:
+        was = (
+            f"£{listing.previous_price_pcm:,}"
+            if listing.previous_price_pcm
+            else "?"
+        )
+        now = f"£{listing.price_pcm:,}" if listing.price_pcm else "?"
+        lines.append(
+            f"• [{listing.title or 'Listing'}]({listing.url}) — "
+            f"{was} → {now} ({listing.source})"
+        )
+    _dispatch("\n".join(lines), "House Finder: price drops")
 
 
 def _send_webhook(url: str, body: str) -> None:
@@ -50,10 +71,10 @@ def _send_webhook(url: str, body: str) -> None:
         log.warning("webhook notification failed: %s", exc)
 
 
-def _send_email(body: str) -> None:
+def _send_email(body: str, subject: str) -> None:
     settings = get_settings()
     msg = EmailMessage()
-    msg["Subject"] = "House Finder: new listings"
+    msg["Subject"] = subject
     msg["From"] = settings.email_from or settings.smtp_user
     msg["To"] = settings.email_to
     msg.set_content(body)

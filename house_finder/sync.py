@@ -83,6 +83,7 @@ def _run_sync(
         run_id = run.id
 
     all_new: list[Listing] = []
+    all_price_drops: list[Listing] = []
     errors: list[str] = []
     blocked: list[str] = []
     total_found = total_new = total_updated = 0
@@ -117,6 +118,7 @@ def _run_sync(
                     )
                 )
                 all_new.extend(stats.new_listings)
+                all_price_drops.extend(stats.price_drops)
             total_found += stats.found
             total_new += stats.new
             total_updated += stats.updated
@@ -189,6 +191,19 @@ def _run_sync(
             notify_new_listings(all_new)
         except Exception:  # pragma: no cover
             log.exception("notification failed")
+
+    if (
+        notify
+        and all_price_drops
+        and settings.notify_enabled
+        and settings.notify_on_price_drop
+    ):
+        try:
+            from .notify import notify_price_drops
+
+            notify_price_drops(all_price_drops)
+        except Exception:  # pragma: no cover
+            log.exception("price-drop notification failed")
 
     with session_scope() as session:
         return session.get(SyncRun, run_id)

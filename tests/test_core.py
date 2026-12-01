@@ -704,3 +704,37 @@ def test_metrics_and_source_health_endpoints():
         health = client.get("/api/source-health")
         assert health.status_code == 200
         assert "sources" in health.json()
+
+
+def test_ingest_records_price_drop():
+    from house_finder.schemas import RawListing
+
+    raw = RawListing(
+        source="rightmove", source_id="PD", url="u", title="6 bed", beds=6, price_pcm=4000
+    )
+    with session_scope() as s:
+        ingest(s, [raw])
+    lower = raw.model_copy(update={"price_pcm": 3500})
+    with session_scope() as s:
+        stats = ingest(s, [lower])
+    assert stats.price_changes == 1
+    assert len(stats.price_drops) == 1
+    assert stats.price_drops[0].previous_price_pcm == 4000
+    assert stats.price_drops[0].price_pcm == 3500
+
+
+def test_rightmove_structured_let_agreed():
+    from house_finder.sources.rightmove import RightmoveSource
+
+    listing = RightmoveSource()._from_property(
+        {
+            "id": "1",
+            "price": {"amount": 1000, "frequency": "monthly"},
+            "propertySubType": "House",
+            "displayAddress": "1 Test Road, Bath BA2 3AB",
+            "bedrooms": 6,
+            "productLabel": "LET AGREED",
+        }
+    )
+    assert listing is not None
+    assert listing.let_agreed is True

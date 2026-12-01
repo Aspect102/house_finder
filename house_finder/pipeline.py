@@ -38,6 +38,7 @@ class IngestStats:
     updated: int = 0
     price_changes: int = 0
     new_listings: list[Listing] = field(default_factory=list)
+    price_drops: list[Listing] = field(default_factory=list)
 
 
 def _clean(raw: RawListing) -> dict:
@@ -161,9 +162,12 @@ def ingest(session: Session, raws: list[RawListing]) -> IngestStats:
         # Existing listing — detect changes.
         changed = existing.content_hash != chash
         if existing.price_pcm != fields["price_pcm"]:
-            existing.previous_price_pcm = existing.price_pcm
+            old_price = existing.price_pcm
+            existing.previous_price_pcm = old_price
             existing.price_changed_at = now
             stats.price_changes += 1
+            if old_price and fields["price_pcm"] and fields["price_pcm"] < old_price:
+                stats.price_drops.append(existing)
         for key, value in fields.items():
             setattr(existing, key, value)
         existing.last_seen = now

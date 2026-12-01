@@ -128,6 +128,7 @@ class Settings(BaseSettings):
     # Notifications
     notify_enabled: bool = False
     notify_on_new: bool = True
+    notify_on_price_drop: bool = True
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
