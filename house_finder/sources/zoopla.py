@@ -66,7 +66,7 @@ class ZooplaSource(BaseSource):
         except SourceError:
             log.info("zoopla: browser failed, trying HTTP")
             html = self.get_text(url)
-        return self._parse_cards(html)[: query.max_results]
+        return self._apply_cap(self._parse_cards(html), query)
 
     def _parse_cards(self, html: str) -> list[RawListing]:
         out: list[RawListing] = []

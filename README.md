@@ -271,8 +271,12 @@ Key ones:
 | `HF_STUDENTPAD_EMAIL` | – | University account for the StudentPad login |
 | `HF_STUDENTPAD_PASSWORD` | – | Password for `HF_STUDENTPAD_EMAIL` |
 | `HF_STUDENTPAD_COOKIE` | – | Signed-in `Cookie` header (alternative to email/password) |
-| `HF_MAX_RESULTS_PER_SOURCE` | `60` | Cap per source per sync |
-| `HF_MAX_PAGES_PER_SOURCE` | `6` | Result pages fetched per source |
+| `HF_MAX_RESULTS_PER_SOURCE` | `0` | Cap per source per sync; `0` fetches everything |
+| `HF_MAX_PAGES_PER_SOURCE` | `50` | Runaway safety valve on pages per source |
+| `HF_REQUEST_DELAY_SECONDS` | `1.5` | Minimum gap between requests to a source |
+| `HF_REQUEST_JITTER_SECONDS` | `0.75` | Random extra wait added per request |
+| `HF_MAX_RETRIES` | `3` | Retries on HTTP 429/503 (honours `Retry-After`) |
+| `HF_RETRY_BACKOFF_SECONDS` | `8` | Default wait between rate-limit retries |
 | `HF_RESPECT_ROBOTS` | `true` | Honour robots.txt when available |
 | `HF_USE_PLAYWRIGHT_FALLBACK` | `true` | Browser fallback for JS/bot-protected pages |
 | `HF_PROXY_URL` | – | Residential HTTP(S) proxy for OpenRent/Zoopla |

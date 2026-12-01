@@ -87,7 +87,7 @@ class RightmoveSource(BaseSource):
         seen_ids: set[str] = set()
         index = 0
         for _ in range(max(1, self.settings.max_pages_per_source)):
-            if len(out) >= query.max_results:
+            if self._at_cap(len(out), query):
                 break
             url = self.search_url(query, index=index)
             try:
@@ -116,7 +116,7 @@ class RightmoveSource(BaseSource):
             if added == 0 or len(page) < 24:
                 break
             index += 24
-        return out[: query.max_results]
+        return self._apply_cap(out, query)
 
     # ---- parsers ----------------------------------------------------
     def _parse_next_data(self, html: str) -> list[RawListing]:

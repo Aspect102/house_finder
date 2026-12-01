@@ -134,15 +134,7 @@ class StudentPadSource(BaseSource):
         return self._client_obj
 
     def _get(self, url: str) -> str:
-        if not self._robots_allows(url):
-            raise SourceError(f"robots.txt disallows fetching {url}")
-        self._throttle()
-        try:
-            resp = self._client().get(url)
-            resp.raise_for_status()
-            return resp.text
-        except httpx.HTTPError as exc:
-            raise SourceError(f"HTTP error for {url}: {exc}") from exc
+        return self._send(url, lambda: self._client().get(url)).text
 
     def _ensure_session(self) -> None:
         if self._session_ready:
@@ -280,7 +272,7 @@ class StudentPadSource(BaseSource):
 
         page = 2
         max_pages = max(1, self.settings.max_pages_per_source)
-        while request_id and len(listings) < query.max_results and page <= max_pages:
+        while request_id and not self._at_cap(len(listings), query) and page <= max_pages:
             fragment_url = (
                 f"{self.base_url}/propertyLisings/{pfs or '0'}/{page}/"
                 f"{request_id}/{_random_token()}"
@@ -302,7 +294,7 @@ class StudentPadSource(BaseSource):
                 continue
             seen.add(item.source_id)
             out.append(item)
-            if len(out) >= query.max_results:
+            if self._at_cap(len(out), query):
                 break
         return out
 

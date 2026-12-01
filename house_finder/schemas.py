@@ -27,7 +27,8 @@ class SearchQuery(BaseModel):
     hide_let_agreed: bool = True
     keywords: str = ""
     radius_miles: float = 3.0
-    max_results: int = 60
+    # Per-source result cap for a sync; 0 means no cap (fetch everything).
+    max_results: int = 0
     # Bus-route proximity. ``routes`` holds selected route tokens (a line name
     # such as "U1" or a full route key such as "U1@First Bus");
     # ``max_stop_distance_m`` is the walking cutoff (0 == no limit).

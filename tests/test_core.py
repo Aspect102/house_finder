@@ -359,3 +359,90 @@ def test_hide_let_agreed_filter_defaults_on():
 
         shown = client.get("/api/listings", params={"hide_let_agreed": "false"}).json()
         assert {"LA-Y", "LA-N"} <= {x["source_id"] for x in shown}
+
+
+def test_result_cap_helpers():
+    from house_finder.schemas import SearchQuery
+    from house_finder.sources.rightmove import RightmoveSource
+
+    src = RightmoveSource()
+    items = [1, 2, 3]
+    assert src._result_cap(SearchQuery(max_results=0)) == 0
+    assert src._apply_cap(items, SearchQuery(max_results=0)) == [1, 2, 3]
+    assert src._apply_cap(items, SearchQuery(max_results=2)) == [1, 2]
+    assert src._at_cap(2, SearchQuery(max_results=2)) is True
+    assert src._at_cap(3, SearchQuery(max_results=0)) is False
+
+
+def test_send_retries_on_rate_limit(monkeypatch):
+    from types import SimpleNamespace
+
+    import house_finder.sources.base as base_mod
+    from house_finder.sources.base import BaseSource
+
+    class _Resp:
+        def __init__(self, code, headers=None):
+            self.status_code = code
+            self.headers = headers or {}
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise base_mod.httpx.HTTPStatusError(
+                    "boom", request=base_mod.httpx.Request("GET", "https://x"),
+                    response=base_mod.httpx.Response(self.status_code),
+                )
+
+    calls = {"n": 0}
+
+    def request():
+        calls["n"] += 1
+        return _Resp(429, {"Retry-After": "0"}) if calls["n"] == 1 else _Resp(200)
+
+    class Src(BaseSource):
+        def fetch(self, query):  # pragma: no cover - not used
+            return []
+
+    src = Src()
+    src.settings = SimpleNamespace(
+        max_retries=2, retry_backoff_seconds=0.0,
+        request_delay_seconds=0.0, request_jitter_seconds=0.0,
+    )
+    monkeypatch.setattr(src, "_robots_allows", lambda url: True)
+    monkeypatch.setattr(src, "_throttle", lambda: None)
+    monkeypatch.setattr(base_mod.time, "sleep", lambda s: None)
+
+    resp = src._send("https://example.com/x", request)
+    assert resp.status_code == 200
+    assert calls["n"] == 2
+
+
+def test_rightmove_fetches_everything_when_uncapped(monkeypatch):
+    from types import SimpleNamespace
+
+    from house_finder.schemas import RawListing, SearchQuery
+    from house_finder.sources.rightmove import RightmoveSource
+
+    src = RightmoveSource()
+    src.settings = SimpleNamespace(max_pages_per_source=10, use_playwright_fallback=False)
+    state = {"n": 0}
+
+    def fake_parse(html):
+        state["n"] += 1
+        size = 10 if state["n"] >= 5 else 24  # 4 full pages then a short final page
+        return [
+            RawListing(
+                source="rightmove", source_id=f"{state['n']}-{i}",
+                url="https://example.com/", title="6 bed house",
+                price_pcm=3000, beds=6,
+            )
+            for i in range(size)
+        ]
+
+    monkeypatch.setattr(src, "resolve_location", lambda location: "REGION^116")
+    monkeypatch.setattr(src, "get_text", lambda url, params=None: "html")
+    monkeypatch.setattr(src, "_parse_next_data", fake_parse)
+    monkeypatch.setattr(src, "_parse_json_ld", lambda html: [])
+
+    out = src.fetch(SearchQuery(min_beds=6, max_results=0))
+    assert state["n"] == 5
+    assert len(out) == 24 * 4 + 10  # 106, well past the old 60 cap

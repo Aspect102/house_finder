@@ -51,7 +51,7 @@ class OnTheMarketSource(BaseSource):
         out: list[RawListing] = []
         seen_ids: set[str] = set()
         for page_no in range(1, max(1, self.settings.max_pages_per_source) + 1):
-            if len(out) >= query.max_results:
+            if self._at_cap(len(out), query):
                 break
             url = self.search_url(query, page=page_no)
             try:
@@ -77,7 +77,7 @@ class OnTheMarketSource(BaseSource):
             # 30 results per page.
             if added == 0 or len(page) < 30:
                 break
-        return out[: query.max_results]
+        return self._apply_cap(out, query)
 
     def _parse_next_data(self, html: str) -> list[RawListing]:
         m = _NEXT_DATA_RE.search(html)

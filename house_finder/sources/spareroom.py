@@ -62,7 +62,7 @@ class SpareRoomSource(BaseSource):
                 "SpareRoom is serving an anti-bot challenge to automated clients; "
                 "results cannot be fetched without manual browsing."
             )
-        return self._parse_cards(html)[: query.max_results]
+        return self._apply_cap(self._parse_cards(html), query)
 
     @staticmethod
     def _is_blocked(html: str) -> bool:

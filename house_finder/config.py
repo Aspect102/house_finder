@@ -62,8 +62,17 @@ class Settings(BaseSettings):
 
     # Scraping
     request_timeout: int = 25
+    # Minimum gap between requests to the same source (seconds), plus a little
+    # random jitter so the traffic is not perfectly periodic.
     request_delay_seconds: float = 1.5
-    max_results_per_source: int = 60
+    request_jitter_seconds: float = 0.75
+    # On HTTP 429/503 wait and retry this many times (honouring Retry-After)
+    # before giving up on a page.
+    max_retries: int = 3
+    retry_backoff_seconds: float = 8.0
+    # Result cap per source per sync. 0 == no cap: fetch every result the
+    # source will give us, paced by the delays above.
+    max_results_per_source: int = 0
     # Re-use a normal desktop browser UA. Many portals return 403/Cloudflare
     # challenges to obviously automated user agents.
     user_agent: str = (
@@ -75,8 +84,9 @@ class Settings(BaseSettings):
     # Optional HTTP(S) proxy for sources that block datacenter IPs (OpenRent,
     # Zoopla). e.g. "http://user:pass@host:port". Empty = direct connection.
     proxy_url: str = ""
-    # Max result pages fetched per source per sync.
-    max_pages_per_source: int = 6
+    # Safety valve on pages fetched per source per sync (not a result cap).
+    # High enough that normal searches fetch everything; stops a runaway loop.
+    max_pages_per_source: int = 50
     # Extra settle time after a browser page load (lazy-loaded cards).
     browser_settle_ms: int = 2500
 
