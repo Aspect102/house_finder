@@ -136,14 +136,23 @@ replicates the browser's flow:
 Prices are quoted per room or per person, so the adapter converts them to a
 whole-property monthly figure before the pipeline re-checks them.
 
-`HF_STUDENTPAD_URL` selects the site (default `https://www.bathstudentpad.co.uk`).
-Some StudentPad sites only show listings to a signed-in student session; if the
-Bath site returns nothing, copy the `Cookie` header from a signed-in browser
-into `HF_STUDENTPAD_COOKIE`:
+**The Bath site is login-gated** — it answers anonymous searches with
+*"The search results are restricted to university students only"*, which is why
+an unconfigured StudentPad sync returns nothing. There are two ways to sign in:
 
 ```bash
-HF_STUDENTPAD_COOKIE='ASP.NET_SessionId=...; .AUTH=...'
+# Option A — sign in with a University of Bath account on every sync.
+HF_STUDENTPAD_EMAIL=you@bath.ac.uk
+HF_STUDENTPAD_PASSWORD=...
+
+# Option B — no password stored: paste the Cookie header from a signed-in
+# browser tab (DevTools → Network → any request → Request Headers → Cookie).
+HF_STUDENTPAD_COOKIE='ASP.NET_SessionId=...; .ASPXAUTH=...'
 ```
+
+`HF_STUDENTPAD_URL` selects the site (default `https://www.bathstudentpad.co.uk`).
+On other StudentPad sites the same credentials/cookie path applies, or leave
+both blank for sites that serve listings anonymously.
 
 ## Bus routes (BODS)
 
@@ -255,7 +264,9 @@ Key ones:
 | `HF_DEFAULT_BEDS` | `6` | Default bed count in UI |
 | `HF_SOURCES` | `rightmove,unihomes,openrent,onthemarket,zoopla,studentpad` | Comma-separated adapters |
 | `HF_STUDENTPAD_URL` | `https://www.bathstudentpad.co.uk` | StudentPad site to scrape |
-| `HF_STUDENTPAD_COOKIE` | – | Signed-in `Cookie` header for StudentPad |
+| `HF_STUDENTPAD_EMAIL` | – | University account for the StudentPad login |
+| `HF_STUDENTPAD_PASSWORD` | – | Password for `HF_STUDENTPAD_EMAIL` |
+| `HF_STUDENTPAD_COOKIE` | – | Signed-in `Cookie` header (alternative to email/password) |
 | `HF_MAX_RESULTS_PER_SOURCE` | `60` | Cap per source per sync |
 | `HF_MAX_PAGES_PER_SOURCE` | `6` | Result pages fetched per source |
 | `HF_RESPECT_ROBOTS` | `true` | Honour robots.txt when available |

@@ -530,6 +530,42 @@ def test_studentpad_private_hall_is_a_single_room():
     assert listing.price_pcm == 850
 
 
+def test_studentpad_private_hall_login_posts_credentials(monkeypatch):
+    from types import SimpleNamespace
+
+    from house_finder.sources import studentpad as sp
+
+    calls = {}
+
+    class _Resp:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"d": self._payload}
+
+    class _Client:
+        def post(self, url, json=None, headers=None):
+            calls["url"] = url
+            calls["json"] = json
+            return _Resp("<xml><status>OKAY</status></xml>")
+
+    src = sp.StudentPadSource()
+    src.settings = SimpleNamespace(
+        studentpad_email="student@bath.ac.uk", studentpad_password="secret"
+    )
+    monkeypatch.setattr(src, "_client", lambda: _Client())
+    monkeypatch.setattr(src, "_throttle", lambda: None)
+    monkeypatch.setattr(src, "_robots_allows", lambda url: True)
+
+    assert src._login() is True
+    assert calls["url"].endswith("/Webservices/wsAccount.asmx/Login")
+    assert calls["json"] == {"email": "student@bath.ac.uk", "password": "secret"}
+
+
 def test_studentpad_packet_builds_size_filter():
     from house_finder.sources.studentpad import StudentPadSource
     from house_finder.schemas import SearchQuery

@@ -51,10 +51,13 @@ class Settings(BaseSettings):
     )
 
     # StudentPad powers the official University of Bath accommodation search
-    # (bathstudentpad.co.uk) and similar university sites. HF_STUDENTPAD_URL
-    # selects the site; HF_STUDENTPAD_COOKIE carries a signed-in session
-    # (Cookie header) for sites that hide listings behind a student login.
+    # (bathstudentpad.co.uk) and similar university sites. The Bath search is
+    # restricted to signed-in students, so either provide a university account
+    # (HF_STUDENTPAD_EMAIL / HF_STUDENTPAD_PASSWORD, used to sign in) or a
+    # ready-made session (HF_STUDENTPAD_COOKIE, a browser Cookie header).
     studentpad_url: str = "https://www.bathstudentpad.co.uk"
+    studentpad_email: str = ""
+    studentpad_password: str = ""
     studentpad_cookie: str = ""
 
     # Scraping

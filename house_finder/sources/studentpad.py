@@ -22,9 +22,17 @@ derived here and the pipeline re-checks it. ``data-georef``/``data-coords``
 give coordinates, and the ``inc*`` classes on the card flag bills-inclusive
 adverts.
 
-Some StudentPad sites only return listings to a signed-in student session. Set
-``HF_STUDENTPAD_COOKIE`` to the site's ``Cookie`` header (the session cookie
-copied from a signed-in browser) to reuse that session.
+Some StudentPad sites only return listings to a signed-in student session — the
+Bath site, for example, says *"The search results are restricted to university
+students only"*. Two ways in:
+
+* ``HF_STUDENTPAD_EMAIL`` + ``HF_STUDENTPAD_PASSWORD`` — sign in through
+  ``wsAccount.Login`` on each sync (the auth cookie lands on the same ASP.NET
+  session as the search); or
+* ``HF_STUDENTPAD_COOKIE`` — paste a ``Cookie`` header copied from a
+  signed-in browser, when you would rather not store a password.
+
+Without either, the search simply returns no listings.
 """
 
 from __future__ import annotations
@@ -143,7 +151,38 @@ class StudentPadSource(BaseSource):
             self._get(f"{self.base_url}/Accommodation")
         except SourceError as exc:  # pragma: no cover - network issues
             log.debug("studentpad: could not prime session: %s", exc)
+        if not self.settings.studentpad_cookie and self.settings.studentpad_email:
+            self._login()
         self._session_ready = True
+
+    def _login(self) -> bool:
+        """Sign in with a university account so gated results are returned.
+
+        The Bath site restricts searches to signed-in students. ``wsAccount.Login``
+        stores the auth cookie on the same ASP.NET session the search uses.
+        """
+        email = (self.settings.studentpad_email or "").strip()
+        password = self.settings.studentpad_password or ""
+        if not email or not password:
+            return False
+        url = f"{self.base_url}/Webservices/wsAccount.asmx/Login"
+        if not self._robots_allows(url):
+            return False
+        self._throttle()
+        try:
+            resp = self._client().post(url, json={"email": email, "password": password})
+            resp.raise_for_status()
+            data = resp.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            log.warning("studentpad: login request failed: %s", exc)
+            return False
+        payload = data.get("d") if isinstance(data, dict) else None
+        if isinstance(payload, str) and "<status>OKAY</status>" in payload:
+            log.info("studentpad: signed in as %s", email)
+            return True
+        detail = _strip_tags(payload or "") if isinstance(payload, str) else "no response"
+        log.warning("studentpad: login rejected (%s)", detail[:160])
+        return False
 
     # ---- search packet ----------------------------------------------
     def _sizes(self, query: SearchQuery) -> list[str]:
