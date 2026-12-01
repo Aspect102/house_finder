@@ -18,7 +18,7 @@ _scheduler: BackgroundScheduler | None = None
 def _job() -> None:
     log.info("scheduled sync starting")
     try:
-        runs = run_enabled_profiles()
+        runs = run_enabled_profiles(wait=False)
         for run in runs:
             log.info(
                 "scheduled sync #%s finished: status=%s new=%d",

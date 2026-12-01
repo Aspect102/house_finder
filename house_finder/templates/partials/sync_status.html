@@ -1,0 +1,7 @@
+<div id="sync-status" class="empty"
+     hx-get="/partials/sync-status?{{ qs }}"
+     hx-trigger="every 2s"
+     hx-swap="outerHTML">
+  <h3>Syncing…</h3>
+  <p>Fetching fresh listings from every source. This can take up to a minute; the results will refresh automatically when it finishes.</p>
+</div>

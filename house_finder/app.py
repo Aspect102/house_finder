@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -35,7 +37,7 @@ from .schemas import (
     SyncRunOut,
 )
 from .sources import available_sources
-from .sync import mark_seen, run_sync
+from .sync import SyncInProgress, is_sync_running, mark_seen, run_sync
 from .transit import (
     annotate_listings_by_routes,
     filter_listings_by_routes,
@@ -525,10 +527,31 @@ def mark_all_seen(db: Session = Depends(get_db)):
     return RedirectResponse("/", status_code=303)
 
 
+def _start_background_sync(query: SearchQuery, names: list[str] | None) -> None:
+    """Run a sync on a daemon thread so the request is not held open.
+
+    Concurrent requests are harmless: ``run_sync(wait=False)`` refuses to
+    start a second run and raises :class:`SyncInProgress`, which we swallow.
+    """
+
+    def _run() -> None:
+        try:
+            run_sync(query, source_names=names, wait=False)
+        except SyncInProgress:
+            log.info("sync already running; request ignored")
+        except Exception:  # pragma: no cover - background thread
+            log.exception("background sync failed")
+
+    threading.Thread(target=_run, name="sync", daemon=True).start()
+
+
+def _sync_filters_qs(**values: object) -> str:
+    return urlencode({k: v for k, v in values.items() if v not in ("", None)})
+
+
 @app.post("/sync")
 def trigger_sync(
     request: Request,
-    db: Session = Depends(get_db),
     min_beds: str = Form(""),
     max_price: str = Form(""),
     source: str = Form(""),
@@ -546,35 +569,72 @@ def trigger_sync(
         max_results=settings.max_results_per_source,
     )
     names = [source] if source else None
-    run_sync(query, source_names=names)
+    _start_background_sync(query, names)
     if request.headers.get("HX-Request") == "true":
-        listings = db.scalars(
-            _order(
-                _apply_filters(
-                    select(Listing),
-                    status="",
-                    source="",
-                    min_beds=min_beds_i,
-                    max_beds=0,
-                    min_price=0,
-                    max_price=max_price_i,
-                    area="",
-                    furnished=None,
-                    bills=None,
-                    q="",
-                    active_only=True,
-                    tenancy_start_from=tenancy_start_from,
-                    tenancy_start_to=tenancy_start_to,
-                ),
-                "newest",
-            ).limit(500)
-        ).all()
+        qs = _sync_filters_qs(
+            min_beds=min_beds_i,
+            max_price=max_price_i,
+            source=source,
+            tenancy_start_from=tenancy_start_from,
+            tenancy_start_to=tenancy_start_to,
+        )
         return templates.TemplateResponse(
-            request,
-            "partials/sync_result.html",
-            {"listings": listings, "transit_info": {}, **_stats_context(db)},
+            request, "partials/sync_status.html", {"qs": qs}
         )
     return RedirectResponse("/", status_code=303)
+
+
+@app.get("/partials/sync-status", response_class=HTMLResponse)
+def sync_status(
+    request: Request,
+    db: Session = Depends(get_db),
+    min_beds: str = Query(""),
+    max_price: str = Query(""),
+    source: str = Query(""),
+    tenancy_start_from: str = Query(""),
+    tenancy_start_to: str = Query(""),
+):
+    """Poll target for a background sync: spinner while running, results after."""
+    settings = get_settings()
+    min_beds_i = _to_int(min_beds, settings.default_beds)
+    max_price_i = _to_int(max_price, settings.default_max_price)
+    if is_sync_running():
+        qs = _sync_filters_qs(
+            min_beds=min_beds_i,
+            max_price=max_price_i,
+            source=source,
+            tenancy_start_from=tenancy_start_from,
+            tenancy_start_to=tenancy_start_to,
+        )
+        return templates.TemplateResponse(
+            request, "partials/sync_status.html", {"qs": qs}
+        )
+    listings = db.scalars(
+        _order(
+            _apply_filters(
+                select(Listing),
+                status="",
+                source="",
+                min_beds=min_beds_i,
+                max_beds=0,
+                min_price=0,
+                max_price=max_price_i,
+                area="",
+                furnished=None,
+                bills=None,
+                q="",
+                active_only=True,
+                tenancy_start_from=tenancy_start_from,
+                tenancy_start_to=tenancy_start_to,
+            ),
+            "newest",
+        ).limit(500)
+    ).all()
+    return templates.TemplateResponse(
+        request,
+        "partials/sync_result.html",
+        {"listings": listings, "transit_info": {}, **_stats_context(db)},
+    )
 
 
 # --------------------------------------------------------------------------
@@ -816,7 +876,10 @@ def api_sync(
         max_results=settings.max_results_per_source,
     )
     names = [s.strip() for s in sources.split(",") if s.strip()] or None
-    run = run_sync(query, source_names=names)
+    try:
+        run = run_sync(query, source_names=names, wait=False)
+    except SyncInProgress as exc:
+        raise HTTPException(409, str(exc)) from exc
     return SyncRunOut.model_validate(run)
 
 

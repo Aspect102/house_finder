@@ -86,7 +86,7 @@ def profile_apply_qs(profile: SearchProfile) -> str:
     return urlencode(view)
 
 
-def run_profile(profile_id: int, *, notify: bool = True):
+def run_profile(profile_id: int, *, notify: bool = True, wait: bool = True):
     """Run one saved profile and return its SyncRun."""
     with session_scope() as session:
         profile = session.get(SearchProfile, profile_id)
@@ -100,10 +100,11 @@ def run_profile(profile_id: int, *, notify: bool = True):
         query,
         source_names=profile_sources(params),
         notify=notify,
+        wait=wait,
     )
 
 
-def run_enabled_profiles() -> list:
+def run_enabled_profiles(*, wait: bool = True) -> list:
     """Run every enabled profile. Falls back to the default query if none."""
     with session_scope() as session:
         profiles = list(
@@ -117,12 +118,12 @@ def run_enabled_profiles() -> list:
 
     if not ids:
         log.info("no saved searches; running default sync")
-        return [run_sync()]
+        return [run_sync(wait=wait)]
 
     runs = []
     for profile_id, name in ids:
         try:
-            runs.append(run_profile(profile_id))
+            runs.append(run_profile(profile_id, wait=wait))
         except Exception:  # pragma: no cover - one bad profile shouldn't stop all
             log.exception("saved search %r failed", name)
     return runs

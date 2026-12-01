@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -17,14 +18,50 @@ from .sources import SourceBlocked, SourceError, get_sources
 
 log = logging.getLogger(__name__)
 
+#: Serialises syncs so the scheduler, API and UI never run one concurrently.
+_sync_lock = threading.Lock()
+
+
+class SyncInProgress(RuntimeError):
+    """Raised when a sync is requested while one is already running."""
+
+
+def is_sync_running() -> bool:
+    """True while a sync holds the single-flight lock."""
+    return _sync_lock.locked()
+
 
 def run_sync(
     query: SearchQuery | None = None,
     *,
     source_names: list[str] | None = None,
     notify: bool = True,
+    wait: bool = True,
 ) -> SyncRun:
-    """Run a full sync across sources. Returns the persisted SyncRun."""
+    """Run a full sync, one at a time.
+
+    ``wait=True`` (default) blocks until any in-progress sync finishes;
+    ``wait=False`` raises :class:`SyncInProgress` instead. Serialising runs
+    stops the scheduler, API and UI from stacking overlapping syncs against
+    the same sources and database.
+    """
+    if wait:
+        _sync_lock.acquire()
+    elif not _sync_lock.acquire(blocking=False):
+        raise SyncInProgress("another sync is already running")
+    try:
+        return _run_sync(query, source_names=source_names, notify=notify)
+    finally:
+        _sync_lock.release()
+
+
+def _run_sync(
+    query: SearchQuery | None = None,
+    *,
+    source_names: list[str] | None = None,
+    notify: bool = True,
+) -> SyncRun:
+    """The sync body; call :func:`run_sync` instead (it holds the lock)."""
     settings = get_settings()
     query = query or SearchQuery(
         min_beds=settings.default_beds,

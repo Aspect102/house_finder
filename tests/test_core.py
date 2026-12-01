@@ -641,3 +641,30 @@ def test_sqlite_wal_and_missing_index_recreated():
     assert str(mode).lower() == "wal"
     assert fk == 1
     assert "ix_listings_let_agreed" in indexes
+
+
+def test_run_sync_is_single_flight():
+    import house_finder.sync as sync_mod
+    from house_finder.schemas import SearchQuery
+
+    assert sync_mod._sync_lock.acquire(blocking=False)
+    try:
+        with pytest.raises(sync_mod.SyncInProgress):
+            sync_mod.run_sync(SearchQuery(min_beds=6), wait=False)
+    finally:
+        sync_mod._sync_lock.release()
+
+
+def test_sync_ui_is_non_blocking(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import house_finder.app as app_mod
+
+    started = {}
+    monkeypatch.setattr(app_mod, "_start_background_sync", lambda q, n: started.update(ok=True))
+    with TestClient(app_mod.app) as client:
+        resp = client.post("/sync", headers={"HX-Request": "true"}, data={"min_beds": "6"})
+        assert resp.status_code == 200
+        assert "Syncing" in resp.text
+        assert started.get("ok") is True
+        assert client.get("/partials/sync-status", params={"min_beds": "6"}).status_code == 200
