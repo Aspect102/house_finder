@@ -286,3 +286,76 @@ def test_status_update_returns_card_for_htmx():
 
     with session_scope() as s:
         assert s.get(Listing, listing_id).status == ListingStatus.SHORTLISTED
+
+
+def test_detect_let_agreed():
+    assert normalize.detect_let_agreed("LET AGREED * SIX BED STUDENT PROPERTY FOR 27/28")
+    assert normalize.detect_let_agreed("Under offer")
+    assert normalize.detect_let_agreed("Let agreed stc")
+    assert normalize.detect_let_agreed("No longer available")
+    assert normalize.detect_let_agreed("Now let")
+    assert normalize.detect_let_agreed("Applications pending")
+    # Ordinary marketing language must not match.
+    assert not normalize.detect_let_agreed("6 bed house to let")
+    assert not normalize.detect_let_agreed("Available to let from July")
+    assert not normalize.detect_let_agreed("Available now")
+    assert not normalize.detect_let_agreed("")
+
+
+def test_ingest_flags_let_agreed_from_text():
+    from sqlalchemy import select
+
+    raws = [
+        RawListing(
+            source="rightmove",
+            source_id="LA1",
+            url="https://example.com/la1",
+            title="6 bed house",
+            price_pcm=4200,
+            beds=6,
+            description="LET AGREED * SIX BED STUDENT PROPERTY FOR 27/28",
+        )
+    ]
+    with session_scope() as s:
+        ingest(s, raws)
+    with session_scope() as s:
+        row = s.scalar(select(Listing).where(Listing.source_id == "LA1"))
+        assert row is not None
+        assert row.let_agreed is True
+
+
+def test_hide_let_agreed_filter_defaults_on():
+    from fastapi.testclient import TestClient
+
+    from house_finder.app import app
+
+    raws = [
+        RawListing(
+            source="rightmove",
+            source_id="LA-Y",
+            url="https://example.com/y",
+            title="6 bed house",
+            price_pcm=4200,
+            beds=6,
+            description="A lovely six bed student house for 2027/28.",
+        ),
+        RawListing(
+            source="rightmove",
+            source_id="LA-N",
+            url="https://example.com/n",
+            title="6 bed house",
+            price_pcm=4200,
+            beds=6,
+            description="LET AGREED * SIX BED STUDENT PROPERTY FOR 27/28",
+        ),
+    ]
+    with session_scope() as s:
+        ingest(s, raws)
+
+    with TestClient(app) as client:
+        default_ids = {x["source_id"] for x in client.get("/api/listings").json()}
+        assert "LA-Y" in default_ids
+        assert "LA-N" not in default_ids
+
+        shown = client.get("/api/listings", params={"hide_let_agreed": "false"}).json()
+        assert {"LA-Y", "LA-N"} <= {x["source_id"] for x in shown}

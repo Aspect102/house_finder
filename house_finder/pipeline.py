@@ -18,6 +18,7 @@ from .normalize import (
     detect_area,
     detect_bills_included,
     detect_furnished,
+    detect_let_agreed,
     is_available_now,
     parse_beds,
     parse_date,
@@ -61,6 +62,9 @@ def _clean(raw: RawListing) -> dict:
         if raw.available_now is not None
         else is_available_now(raw.available_from)
     )
+    let_agreed = (
+        raw.let_agreed if raw.let_agreed is not None else detect_let_agreed(text)
+    )
     # Normalise per-person student rents to a whole-property monthly figure.
     price_pcm = whole_property_price(raw.price_pcm, beds)
     address = raw.address.strip()
@@ -81,6 +85,7 @@ def _clean(raw: RawListing) -> dict:
         "available_from": raw.available_from.strip(),
         "tenancy_start": tenancy_start,
         "available_now": bool(available_now),
+        "let_agreed": bool(let_agreed),
         "description": raw.description.strip(),
         "image_url": raw.image_url.strip(),
         "dedupe_key": dedupe_fingerprint(address, postcode, beds, price_pcm),

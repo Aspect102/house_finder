@@ -23,6 +23,8 @@ class SearchQuery(BaseModel):
     tenancy_start_from: str = ""
     tenancy_start_to: str = ""
     available_now: bool | None = None  # True == only "available now"
+    # Hide adverts that are let agreed / under offer / rented. On by default.
+    hide_let_agreed: bool = True
     keywords: str = ""
     radius_miles: float = 3.0
     max_results: int = 60
@@ -100,6 +102,7 @@ class SearchQuery(BaseModel):
                 self.tenancy_start_from,
                 self.tenancy_start_to,
                 self.available_now,
+                self.hide_let_agreed,
                 self.keywords,
                 self.radius_miles,
                 ",".join(self.routes),
@@ -133,6 +136,7 @@ class RawListing(BaseModel):
     available_from: str = ""
     tenancy_start: str = ""  # ISO date, parsed by the pipeline if absent
     available_now: bool | None = None
+    let_agreed: bool | None = None
     description: str = ""
     image_url: str = ""
     raw: dict = Field(default_factory=dict)
@@ -168,6 +172,7 @@ class ListingOut(BaseModel):
     available_from: str
     tenancy_start: date | None
     available_now: bool
+    let_agreed: bool = False
     description: str
     image_url: str
     status: str

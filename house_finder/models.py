@@ -75,6 +75,8 @@ class Listing(Base):
     # source gives no parseable date.
     tenancy_start: Mapped[date | None] = mapped_column(Date, index=True)
     available_now: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    # The source says the property is let agreed / under offer / withdrawn.
+    let_agreed: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     description: Mapped[str] = mapped_column(Text, default="")
     image_url: Mapped[str] = mapped_column(Text, default="")
 

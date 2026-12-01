@@ -46,6 +46,7 @@ def _migrate_sqlite() -> None:
     additions = {
         "tenancy_start": "DATE",
         "available_now": "BOOLEAN DEFAULT 0",
+        "let_agreed": "BOOLEAN DEFAULT 0",
         "dedupe_key": "VARCHAR(200) DEFAULT ''",
         "duplicate_of_id": "INTEGER",
     }

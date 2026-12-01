@@ -25,6 +25,10 @@ frequently serves an anti-bot challenge.
   type, availability, keywords, and source.
 - **Aggregation & state** — every listing is `new`, `seen`, `shortlisted` or
   `hidden`; new listings are flagged on each sync.
+- **Let-agreed filtering** — adverts that say *let agreed*, *under offer*,
+  *subject to contract* or *viewings taken* are flagged and hidden by default;
+  turn off **Hide let agreed / rented** in the sidebar to see them (they keep a
+  red badge).
 - **Sorting** — price, beds, first seen, tenancy start, source and area.
 - **Saved searches** — save the current filters as a named search, apply it
   later, or let the scheduler run every enabled search on a timer.

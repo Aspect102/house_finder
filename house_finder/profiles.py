@@ -59,6 +59,7 @@ def profile_apply_qs(profile: SearchProfile) -> str:
         "furnished": params.get("furnished"),
         "bills": params.get("bills_included"),
         "available_now": params.get("available_now"),
+        "hide_let_agreed": params.get("hide_let_agreed"),
     }
     for key, value in mapping.items():
         if value is None or value == "":

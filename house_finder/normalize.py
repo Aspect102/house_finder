@@ -35,6 +35,27 @@ _MONTHS = {
 }
 _NOW_WORDS = ("now", "asap", "immediately", "available now", "immediate")
 
+# Wording portals use once a property is off the market. Kept deliberately
+# tight so ordinary phrases ("to let", "available immediately") don't match.
+_LET_AGREED_RE = re.compile(
+    r"\b(?:"
+    r"let\s+agreed|"
+    r"agreed\s+(?:let|rental|tenancy)|"
+    r"tenancy\s+agreed|"
+    r"under\s+offer|"
+    r"under\s+application|"
+    r"applications?\s+(?:pending|received|accepted)|"
+    r"subject\s+to\s+contract|"
+    r"\bsstc\b|"
+    r"now\s+(?:let|rented|taken)|"
+    r"no\s+longer\s+available|"
+    r"not\s+currently\s+available|"
+    r"already\s+(?:let|rented|taken)|"
+    r"deposit\s+(?:taken|received)"
+    r")\b",
+    re.IGNORECASE,
+)
+
 # Bath neighbourhoods / areas we care about (for area tagging).
 BATH_AREAS = [
     "City Centre",
@@ -171,6 +192,13 @@ def is_available_now(text: str | None) -> bool:
         return False
     low = text.lower()
     return any(word in low for word in _NOW_WORDS)
+
+
+def detect_let_agreed(text: str | None) -> bool:
+    """True when an advert is let agreed / under offer / off the market."""
+    if not text:
+        return False
+    return bool(_LET_AGREED_RE.search(text))
 
 
 def normalise_date(text: str | None) -> str:

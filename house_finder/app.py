@@ -71,7 +71,8 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="stat
 # --------------------------------------------------------------------------
 def _apply_filters(stmt, *, status, source, min_beds, max_beds, min_price, max_price,
                    area, furnished, bills, q, active_only,
-                   tenancy_start_from="", tenancy_start_to="", available_now=None):
+                   tenancy_start_from="", tenancy_start_to="", available_now=None,
+                   hide_let_agreed=True):
     if status:
         stmt = stmt.where(Listing.status == ListingStatus(status))
     if source:
@@ -102,6 +103,8 @@ def _apply_filters(stmt, *, status, source, min_beds, max_beds, min_price, max_p
         stmt = stmt.where(Listing.available_now.is_(True))
     elif available_now is False:
         stmt = stmt.where(Listing.available_now.is_(False))
+    if hide_let_agreed:
+        stmt = stmt.where(Listing.let_agreed.is_(False))
     if q:
         like = f"%{q}%"
         stmt = stmt.where(
@@ -285,6 +288,7 @@ def _listings_for_query(
         tenancy_start_from=query.tenancy_start_from,
         tenancy_start_to=query.tenancy_start_to,
         available_now=query.available_now,
+        hide_let_agreed=query.hide_let_agreed,
     )
     listings = db.scalars(_order(stmt, sort).limit(limit)).all()
     return _transit_context(
@@ -315,6 +319,7 @@ def index(
     tenancy_start_from: str = Query(""),
     tenancy_start_to: str = Query(""),
     available_now: str = Query(""),
+    hide_let_agreed: str = Query("true"),
     q: str = Query(""),
     sort: str = Query("newest"),
     active_only: str = Query("true"),
@@ -338,6 +343,7 @@ def index(
     min_price_i = _to_int(min_price)
     max_price_i = _to_int(max_price)
     active_only_b = _to_bool(active_only)
+    hide_let_agreed_b = _to_bool(hide_let_agreed)
     routes_list = _parse_routes(routes)
     max_distance_i = _to_int(max_stop_distance_m, settings.default_max_stop_distance_m)
     mode = route_mode if route_mode in {"filter", "annotate"} else "filter"
@@ -359,6 +365,7 @@ def index(
         tenancy_start_from=tenancy_start_from,
         tenancy_start_to=tenancy_start_to,
         available_now=_to_tri_bool(available_now),
+        hide_let_agreed=hide_let_agreed_b,
     )
     stmt = _order(stmt, sort)
     listings = db.scalars(stmt.limit(500)).all()
@@ -399,6 +406,7 @@ def index(
                 "tenancy_start_from": tenancy_start_from,
                 "tenancy_start_to": tenancy_start_to,
                 "available_now": available_now,
+                "hide_let_agreed": hide_let_agreed_b,
                 "q": q,
                 "sort": sort,
                 "active_only": active_only_b,
@@ -427,6 +435,7 @@ def listings_partial(
     tenancy_start_from: str = Query(""),
     tenancy_start_to: str = Query(""),
     available_now: str = Query(""),
+    hide_let_agreed: str = Query("true"),
     q: str = Query(""),
     sort: str = Query("newest"),
     active_only: str = Query("true"),
@@ -458,6 +467,7 @@ def listings_partial(
         tenancy_start_from=tenancy_start_from,
         tenancy_start_to=tenancy_start_to,
         available_now=_to_tri_bool(available_now),
+        hide_let_agreed=_to_bool(hide_let_agreed),
     )
     listings = db.scalars(_order(stmt, sort).limit(500)).all()
     listings, transit_info, transit_warning = _transit_context(
@@ -581,6 +591,7 @@ def save_profile(
     bills: str = Form(""),
     source: str = Form(""),
     available_now: str = Form(""),
+    hide_let_agreed: str = Form("true"),
     routes: str = Form(""),
     max_stop_distance_m: str = Form(""),
     route_mode: str = Form("filter"),
@@ -599,6 +610,7 @@ def save_profile(
         furnished={"yes": True, "no": False}.get(furnished),
         bills_included={"yes": True, "no": False}.get(bills),
         available_now=_to_tri_bool(available_now),
+        hide_let_agreed=_to_bool(hide_let_agreed),
         routes=_parse_routes(routes),
         max_stop_distance_m=_to_int(
             max_stop_distance_m, settings.default_max_stop_distance_m
@@ -730,6 +742,7 @@ def api_listings(
     tenancy_start_from: str = Query(""),
     tenancy_start_to: str = Query(""),
     available_now: str = Query(""),
+    hide_let_agreed: str = Query("true"),
     q: str = Query(""),
     sort: str = Query("newest"),
     limit: str = Query("100"),
@@ -756,6 +769,7 @@ def api_listings(
         tenancy_start_from=tenancy_start_from,
         tenancy_start_to=tenancy_start_to,
         available_now=_to_tri_bool(available_now),
+        hide_let_agreed=_to_bool(hide_let_agreed),
     )
     listings = db.scalars(
         _order(stmt, sort).limit(min(_to_int(limit, 100), 1000))

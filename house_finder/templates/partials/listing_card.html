@@ -7,6 +7,7 @@
     <div class="placeholder">🏠</div>
     {% endif %}
     <span class="badge badge-{{ l.status.value }}">{{ l.status.value }}</span>
+    {% if l.let_agreed %}<span class="badge let-agreed">Let agreed</span>{% endif %}
     <span class="badge source">{{ l.source }}</span>
   </div>
   <div class="card-body">
@@ -19,6 +20,7 @@
       {% if l.price_pppw %}<span class="pppw">£{{ '%.0f'|format(l.price_pppw) }} pp/pw</span>{% endif %}
     </div>
     <ul class="facts">
+      {% if l.let_agreed %}<li class="let-agreed">Let agreed</li>{% endif %}
       {% if l.beds %}<li>{{ l.beds }} bed</li>{% endif %}
       {% if l.baths %}<li>{{ l.baths }} bath</li>{% endif %}
       {% if l.property_type %}<li>{{ l.property_type }}</li>{% endif %}

@@ -167,8 +167,14 @@
           </select>
         </label>
         <label class="check">
+          <input type="hidden" name="active_only" value="false" />
           <input type="checkbox" name="active_only" value="true" {% if filters.active_only %}checked{% endif %} />
           Active listings only
+        </label>
+        <label class="check">
+          <input type="hidden" name="hide_let_agreed" value="false" />
+          <input type="checkbox" name="hide_let_agreed" value="true" {% if filters.hide_let_agreed %}checked{% endif %} />
+          Hide let agreed / rented
         </label>
         <p class="hint"><a href="/">Reset filters</a></p>
       </form>
@@ -195,6 +201,7 @@
           <input type="hidden" name="bills" value="{{ filters.bills }}" />
           <input type="hidden" name="source" value="{{ filters.source }}" />
           <input type="hidden" name="available_now" value="{{ filters.available_now }}" />
+          <input type="hidden" name="hide_let_agreed" value="{{ 'true' if filters.hide_let_agreed else 'false' }}" />
           <input type="hidden" name="routes" value="{{ filters.routes }}" />
           <input type="hidden" name="max_stop_distance_m" value="{{ filters.max_stop_distance_m }}" />
           <input type="hidden" name="route_mode" value="{{ filters.route_mode }}" />

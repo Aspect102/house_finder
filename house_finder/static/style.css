@@ -224,3 +224,7 @@ a:hover { text-decoration: underline; }
 }
 .sync-errors summary { cursor: pointer; }
 .sync-errors pre { white-space: pre-wrap; margin: .5rem 0 0; color: var(--muted); font-size: .72rem; }
+
+/* Let-agreed / rented adverts (hidden by default via the sidebar filter). */
+.badge.let-agreed { left: 50%; transform: translateX(-50%); background: var(--danger); color: #fff; }
+.facts li.let-agreed { color: var(--danger); border-color: var(--danger); font-weight: 600; }
