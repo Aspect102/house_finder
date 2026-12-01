@@ -39,30 +39,54 @@ _CAPTCHA_MARKERS = ("captcha", "are you a robot", "unusual traffic", "cf-challen
 class SpareRoomSource(BaseSource):
     name = "spareroom"
     base_url = "https://www.spareroom.co.uk"
+    delist_reliable = False
 
-    def search_url(self, query: SearchQuery) -> str:
+    def search_url(self, query: SearchQuery, *, page: int = 1) -> str:
         # The public city page is server-rendered and does not require the
         # advanced-search POST that frequently trips the anti-bot challenge.
-        return f"{self.base_url}/flatshare/bath"
+        url = f"{self.base_url}/flatshare/bath"
+        if page > 1:
+            url += f"?page={page}"
+        return url
 
     def fetch(self, query: SearchQuery) -> list[RawListing]:
-        url = self.search_url(query)
-        html = ""
-        try:
-            html = self.get_text(url)
-        except SourceError:
-            log.info("spareroom: HTTP failed, trying browser")
-        if self._is_blocked(html):
+        out: list[RawListing] = []
+        seen_ids: set[str] = set()
+        completed = False
+        max_pages = max(1, self.settings.max_pages_per_source)
+        for page in range(1, max_pages + 1):
+            if self._at_cap(len(out), query):
+                break
+            url = self.search_url(query, page=page)
+            html = ""
             try:
-                html = self.get_html_with_browser(url, wait_selector=".listing-result")
+                html = self.get_text(url)
             except SourceError:
-                pass
-        if self._is_blocked(html):
-            raise SourceError(
-                "SpareRoom is serving an anti-bot challenge to automated clients; "
-                "results cannot be fetched without manual browsing."
-            )
-        return self._apply_cap(self._parse_cards(html), query)
+                log.info("spareroom: HTTP failed, trying browser")
+            if self._is_blocked(html):
+                try:
+                    html = self.get_html_with_browser(url, wait_selector=".listing-result")
+                except SourceError:
+                    pass
+            if self._is_blocked(html):
+                if page == 1:
+                    raise SourceError(
+                        "SpareRoom is serving an anti-bot challenge to automated "
+                        "clients; results cannot be fetched without manual browsing."
+                    )
+                break
+            added = 0
+            for item in self._parse_cards(html):
+                if item.source_id in seen_ids:
+                    continue
+                seen_ids.add(item.source_id)
+                out.append(item)
+                added += 1
+            if added == 0:
+                completed = True
+                break
+        self.fetch_complete = completed
+        return self._apply_cap(out, query)
 
     @staticmethod
     def _is_blocked(html: str) -> bool:

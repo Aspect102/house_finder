@@ -86,6 +86,7 @@ class RightmoveSource(BaseSource):
         out: list[RawListing] = []
         seen_ids: set[str] = set()
         index = 0
+        completed = False
         for _ in range(max(1, self.settings.max_pages_per_source)):
             if self._at_cap(len(out), query):
                 break
@@ -114,8 +115,10 @@ class RightmoveSource(BaseSource):
                 added += 1
             # Rightmove serves 25 results per page; stop at the final page.
             if added == 0 or len(page) < 24:
+                completed = True
                 break
             index += 24
+        self.fetch_complete = completed
         return self._apply_cap(out, query)
 
     # ---- parsers ----------------------------------------------------

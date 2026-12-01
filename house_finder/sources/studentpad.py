@@ -249,6 +249,7 @@ class StudentPadSource(BaseSource):
 
     # ---- fetch -------------------------------------------------------
     def fetch(self, query: SearchQuery) -> list[RawListing]:
+        self.fetch_complete = False
         self._ensure_session()
         results_url = self._post_search(self._packet(query))
         if not results_url:
@@ -267,9 +268,11 @@ class StudentPadSource(BaseSource):
             # The server rendered its "no properties matching" page; there is
             # nothing to page through, so skip the fragment requests.
             log.info("studentpad: the site returned no matching properties")
+            self.fetch_complete = True
             return []
         request_id, pfs = self._paging_tokens(html)
 
+        completed = True
         page = 2
         max_pages = max(1, self.settings.max_pages_per_source)
         while request_id and not self._at_cap(len(listings), query) and page <= max_pages:
@@ -278,13 +281,20 @@ class StudentPadSource(BaseSource):
                 f"{request_id}/{_random_token()}"
             )
             body = self._get(fragment_url).strip()
-            if body in ("complete", "error", "") or not body.lstrip().startswith("<"):
+            if body == "complete":
+                break
+            if body in ("error", "") or not body.lstrip().startswith("<"):
+                completed = False
                 break
             page_cards = self._parse_cards(body)
             if not page_cards:
+                completed = False
                 break
             listings.extend(page_cards)
             page += 1
+        if page > max_pages or self._at_cap(len(listings), query):
+            completed = False
+        self.fetch_complete = completed
 
         # De-duplicate on the advert id, preserving order.
         out: list[RawListing] = []

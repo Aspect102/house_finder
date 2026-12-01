@@ -29,6 +29,10 @@ frequently serves an anti-bot challenge.
   *subject to contract* or *viewings taken* are flagged and hidden by default;
   turn off **Hide let agreed / rented** in the sidebar to see them (they keep a
   red badge).
+- **Delisting** — when a source returns its complete result set, listings it no
+  longer returns are marked inactive and hidden (`active_only`). Sources that
+  only expose a page or two, or render unreliably (Zoopla/SpareRoom), are never
+  delisted this way.
 - **Sorting** — price, beds, first seen, tenancy start, source and area.
 - **Saved searches** — save the current filters as a named search, apply it
   later, or let the scheduler run every enabled search on a timer.

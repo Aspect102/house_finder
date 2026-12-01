@@ -26,7 +26,7 @@ from .normalize import (
     price_per_person_per_week,
     whole_property_price,
 )
-from .schemas import RawListing
+from .schemas import RawListing, SearchQuery
 
 log = logging.getLogger(__name__)
 
@@ -256,3 +256,66 @@ def duplicate_sources(session: Session, listing_ids: list[int]) -> dict[int, lis
         if source not in sources:
             sources.append(source)
     return out
+
+
+def _within_query_scope(listing: Listing, query: SearchQuery) -> bool:
+    """Whether a listing could have been returned by ``query`` at all.
+
+    Sources only filter server-side on beds and price (keywords/type are not
+    sent in their URLs), so an unseen listing outside those bounds may simply
+    belong to another saved search and must be left alone. Unknown bed counts
+    are never delisted.
+    """
+    beds = listing.beds
+    if beds is None:
+        return False
+    if query.min_beds and beds < query.min_beds:
+        return False
+    if query.max_beds and beds > query.max_beds:
+        return False
+    price = listing.price_pcm
+    if price is not None:
+        if query.min_price and price < query.min_price:
+            return False
+        if query.max_price and price > query.max_price:
+            return False
+    return True
+
+
+def deactivate_missing(
+    session: Session, source: str, seen_ids: set[str], query: SearchQuery
+) -> int:
+    """Mark listings a *complete* fetch did not return as inactive.
+
+    Only safe when the source paged to its natural end (never for a truncated
+    or failed fetch), so the sync calls this only when ``source.fetch_complete``
+    is true. Listings outside the query scope and queries with keyword filters
+    are skipped, and a mass-drop guard refuses to wipe out nearly a whole
+    source (the signature of a parse failure rather than genuine delisting).
+    """
+    if query.keywords:
+        return 0
+    rows = session.scalars(
+        select(Listing).where(Listing.source == source, Listing.is_active.is_(True))
+    ).all()
+    if not rows:
+        return 0
+    missing = [
+        row
+        for row in rows
+        if row.source_id not in seen_ids and _within_query_scope(row, query)
+    ]
+    if not missing:
+        return 0
+    if len(rows) >= 10 and len(missing) > 0.9 * len(rows):
+        log.warning(
+            "delisting guard: %s complete fetch would drop %d/%d listings; skipping",
+            source,
+            len(missing),
+            len(rows),
+        )
+        return 0
+    for row in missing:
+        row.is_active = False
+    log.info("delisting: %s marked %d listing(s) inactive", source, len(missing))
+    return len(missing)

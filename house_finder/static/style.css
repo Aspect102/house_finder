@@ -228,3 +228,7 @@ a:hover { text-decoration: underline; }
 /* Let-agreed / rented adverts (hidden by default via the sidebar filter). */
 .badge.let-agreed { left: 50%; transform: translateX(-50%); background: var(--danger); color: #fff; }
 .facts li.let-agreed { color: var(--danger); border-color: var(--danger); font-weight: 600; }
+
+/* Delisted: not returned by a complete source fetch. */
+.card.inactive { opacity: .6; }
+.facts li.delisted { color: var(--muted); border-color: var(--muted); }

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from .config import get_settings
 from .db import session_scope
 from .models import Listing, ListingStatus, SyncRun, SyncSourceResult, SyncStatus
-from .pipeline import dedupe_listings, ingest
+from .pipeline import deactivate_missing, dedupe_listings, ingest
 from .schemas import SearchQuery
 from .sources import SourceBlocked, SourceError, get_sources
 
@@ -57,6 +57,18 @@ def run_sync(
             raws = source.fetch(query)
             with session_scope() as session:
                 stats = ingest(session, raws)
+                # A complete fetch is authoritative: hide listings it no
+                # longer returns. A blocked/truncated fetch is not.
+                if getattr(source, "fetch_complete", False) and getattr(
+                    source, "delist_reliable", True
+                ):
+                    dropped = deactivate_missing(
+                        session, source.name, {r.source_id for r in raws}, query
+                    )
+                    if dropped:
+                        log.info(
+                            "sync %s: %d listing(s) delisted", source.name, dropped
+                        )
                 session.add(
                     SyncSourceResult(
                         run_id=run_id,

@@ -446,3 +446,170 @@ def test_rightmove_fetches_everything_when_uncapped(monkeypatch):
     out = src.fetch(SearchQuery(min_beds=6, max_results=0))
     assert state["n"] == 5
     assert len(out) == 24 * 4 + 10  # 106, well past the old 60 cap
+
+
+def test_zoopla_and_spareroom_paginate_urls():
+    from house_finder.schemas import SearchQuery
+    from house_finder.sources.spareroom import SpareRoomSource
+    from house_finder.sources.zoopla import ZooplaSource
+
+    q = SearchQuery(min_beds=6)
+    z = ZooplaSource()
+    assert "pn=2" in z.search_url(q, page=2)
+    assert "pn=" not in z.search_url(q)
+    sp = SpareRoomSource()
+    assert sp.search_url(q, page=3).endswith("?page=3")
+    assert "page=" not in sp.search_url(q)
+
+
+def test_rightmove_marks_fetch_complete_at_natural_end(monkeypatch):
+    from types import SimpleNamespace
+
+    from house_finder.schemas import RawListing, SearchQuery
+    from house_finder.sources.rightmove import RightmoveSource
+
+    src = RightmoveSource()
+    src.settings = SimpleNamespace(max_pages_per_source=10, use_playwright_fallback=False)
+    state = {"n": 0}
+
+    def fake_parse(html):
+        state["n"] += 1
+        size = 5 if state["n"] >= 2 else 24  # short second page == natural end
+        return [
+            RawListing(source="rightmove", source_id=f"{state['n']}-{i}",
+                       url="https://example.com/", title="6 bed house",
+                       price_pcm=3000, beds=6)
+            for i in range(size)
+        ]
+
+    monkeypatch.setattr(src, "resolve_location", lambda location: "REGION^116")
+    monkeypatch.setattr(src, "get_text", lambda url, params=None: "html")
+    monkeypatch.setattr(src, "_parse_next_data", fake_parse)
+    monkeypatch.setattr(src, "_parse_json_ld", lambda html: [])
+
+    src.fetch(SearchQuery(min_beds=6, max_results=0))
+    assert src.fetch_complete is True
+
+
+def test_deactivate_missing_scopes_to_query():
+    from sqlalchemy import select
+
+    from house_finder.pipeline import deactivate_missing
+    from house_finder.schemas import RawListing, SearchQuery
+
+    with session_scope() as s:
+        ingest(s, [
+            RawListing(source="rightmove", source_id="S6", url="u", title="6 bed", beds=6, price_pcm=3000),
+            RawListing(source="rightmove", source_id="S4", url="u", title="4 bed", beds=4, price_pcm=2000),
+            RawListing(source="rightmove", source_id="S7", url="u", title="7 bed", beds=7, price_pcm=4000),
+        ])
+
+    with session_scope() as s:
+        dropped = deactivate_missing(s, "rightmove", {"S6"}, SearchQuery(min_beds=6, max_results=0))
+        assert dropped == 1  # S7 only; S4 is out of the 6+ bed scope
+
+    with session_scope() as s:
+        rows = {r.source_id: r.is_active for r in s.scalars(select(Listing))}
+    assert rows == {"S6": True, "S4": True, "S7": False}
+
+
+def test_deactivate_missing_guard_skips_mass_drop():
+    from sqlalchemy import select
+
+    from house_finder.pipeline import deactivate_missing
+    from house_finder.schemas import RawListing, SearchQuery
+
+    with session_scope() as s:
+        ingest(s, [
+            RawListing(source="rightmove", source_id=f"G{i}", url="u",
+                       title="6 bed", beds=6, price_pcm=3000)
+            for i in range(20)
+        ])
+    with session_scope() as s:
+        assert deactivate_missing(s, "rightmove", set(), SearchQuery(min_beds=6)) == 0
+    with session_scope() as s:
+        assert all(r.is_active for r in s.scalars(select(Listing)))
+
+
+def test_ingest_reactivates_delisted_listing():
+    from sqlalchemy import select
+
+    from house_finder.pipeline import deactivate_missing
+    from house_finder.schemas import RawListing, SearchQuery
+
+    raw = RawListing(source="rightmove", source_id="R1", url="u", title="6 bed", beds=6, price_pcm=3000)
+    with session_scope() as s:
+        ingest(s, [raw])
+    with session_scope() as s:
+        deactivate_missing(s, "rightmove", set(), SearchQuery(min_beds=6))
+    with session_scope() as s:
+        assert s.scalar(select(Listing).where(Listing.source_id == "R1")).is_active is False
+    with session_scope() as s:
+        ingest(s, [raw])  # source returns it again
+    with session_scope() as s:
+        assert s.scalar(select(Listing).where(Listing.source_id == "R1")).is_active is True
+
+
+def test_run_sync_delists_missing_when_source_complete(monkeypatch):
+    from sqlalchemy import select
+
+    import house_finder.sync as sync_mod
+    from house_finder.schemas import RawListing, SearchQuery
+    from house_finder.sources import BaseSource
+
+    with session_scope() as s:
+        ingest(s, [
+            RawListing(source="fake", source_id="A", url="u", title="6 bed house", beds=6, price_pcm=3000),
+            RawListing(source="fake", source_id="B", url="u", title="6 bed house", beds=6, price_pcm=3000),
+        ])
+
+    class Fake(BaseSource):
+        name = "fake"
+
+        def fetch(self, query):
+            self.fetch_complete = True
+            return [
+                RawListing(source="fake", source_id="A", url="u",
+                           title="6 bed house", beds=6, price_pcm=3000)
+            ]
+
+    monkeypatch.setattr(sync_mod, "get_sources", lambda names=None: [Fake()])
+    sync_mod.run_sync(SearchQuery(min_beds=6, max_results=0), source_names=["fake"], notify=False)
+
+    with session_scope() as s:
+        rows = {r.source_id: r.is_active for r in s.scalars(select(Listing).where(Listing.source == "fake"))}
+    assert rows["A"] is True
+    assert rows["B"] is False
+
+
+def test_run_sync_skips_delisting_for_unreliable_source(monkeypatch):
+    from sqlalchemy import select
+
+    import house_finder.sync as sync_mod
+    from house_finder.schemas import RawListing, SearchQuery
+    from house_finder.sources import BaseSource
+
+    with session_scope() as s:
+        ingest(s, [
+            RawListing(source="fake", source_id="A", url="u", title="6 bed house", beds=6, price_pcm=3000),
+            RawListing(source="fake", source_id="B", url="u", title="6 bed house", beds=6, price_pcm=3000),
+        ])
+
+    class Fake(BaseSource):
+        name = "fake"
+        delist_reliable = False
+
+        def fetch(self, query):
+            self.fetch_complete = True
+            return [
+                RawListing(source="fake", source_id="A", url="u",
+                           title="6 bed house", beds=6, price_pcm=3000)
+            ]
+
+    monkeypatch.setattr(sync_mod, "get_sources", lambda names=None: [Fake()])
+    sync_mod.run_sync(SearchQuery(min_beds=6, max_results=0), source_names=["fake"], notify=False)
+
+    with session_scope() as s:
+        rows = {r.source_id: r.is_active for r in s.scalars(select(Listing).where(Listing.source == "fake"))}
+    assert rows["A"] is True
+    assert rows["B"] is True  # unreliable source must never delist

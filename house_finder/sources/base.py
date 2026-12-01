@@ -41,10 +41,17 @@ class BaseSource(abc.ABC):
     base_url: str = ""
     #: Whether this source generally needs a headless browser.
     needs_browser: bool = False
+    #: Whether a "complete" fetch can be trusted for delisting. Set to False
+    #: for browser-rendered sources whose card counts vary between loads.
+    delist_reliable: bool = True
 
     def __init__(self) -> None:
         self.settings = get_settings()
         self._last_request = 0.0
+        #: Set by ``fetch`` to True only when a source paged to its natural
+        #: end. The sync uses it to delist listings that were not returned
+        #: (a truncated fetch must never be treated as "these are all").
+        self.fetch_complete = False
         # robots.txt parsers keyed by scheme://host. ``None`` means the file
         # was unavailable, in which case we fail open (a missing/redirected
         # robots.txt is not a prohibition).

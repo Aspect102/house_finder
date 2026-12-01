@@ -42,31 +42,56 @@ class ZooplaSource(BaseSource):
     name = "zoopla"
     base_url = "https://www.zoopla.co.uk"
     needs_browser = True
+    # Browser-rendered: the number of cards parsed varies run-to-run (lazy
+    # loading), so a "complete" fetch must not be used to delist.
+    delist_reliable = False
 
-    def search_url(self, query: SearchQuery) -> str:
-        return (
-            f"{self.base_url}/to-rent/property/bath/"
-            f"?beds_min={query.min_beds}"
-            f"&beds_max={query.max_beds or ''}"
-            f"&price_frequency=per_month"
-            f"&price_min={query.min_price or ''}"
-            f"&price_max={query.max_price or ''}"
-            f"&radius={query.radius_miles}"
-            f"&q=Bath%2C%20Somerset"
-        )
+    def search_url(self, query: SearchQuery, *, page: int = 1) -> str:
+        parts = [
+            f"{self.base_url}/to-rent/property/bath/",
+            f"?beds_min={query.min_beds}",
+            f"&beds_max={query.max_beds or ''}",
+            f"&price_frequency=per_month",
+            f"&price_min={query.min_price or ''}",
+            f"&price_max={query.max_price or ''}",
+            f"&radius={query.radius_miles}",
+            f"&q=Bath%2C%20Somerset",
+        ]
+        if page > 1:
+            # Zoopla paginates with pn= (see <link rel="next">), not page=.
+            parts.append(f"&pn={page}")
+        return "".join(parts)
 
     def fetch(self, query: SearchQuery) -> list[RawListing]:
-        url = self.search_url(query)
-        html = ""
-        # Zoopla returns 403 to plain HTTP; go straight to the browser.
-        try:
-            html = self.get_html_with_browser(
-                url, wait_selector='[data-testid="listing-card-content"]'
-            )
-        except SourceError:
-            log.info("zoopla: browser failed, trying HTTP")
-            html = self.get_text(url)
-        return self._apply_cap(self._parse_cards(html), query)
+        out: list[RawListing] = []
+        seen_ids: set[str] = set()
+        completed = False
+        max_pages = max(1, self.settings.max_pages_per_source)
+        for page in range(1, max_pages + 1):
+            if self._at_cap(len(out), query):
+                break
+            url = self.search_url(query, page=page)
+            html = ""
+            # Zoopla returns 403 to plain HTTP; go straight to the browser.
+            try:
+                html = self.get_html_with_browser(
+                    url, wait_selector='[data-testid="listing-card-content"]'
+                )
+            except SourceError:
+                log.info("zoopla: browser failed, trying HTTP")
+                html = self.get_text(url)
+            added = 0
+            for item in self._parse_cards(html):
+                if item.source_id in seen_ids:
+                    continue
+                seen_ids.add(item.source_id)
+                out.append(item)
+                added += 1
+            if added == 0:
+                completed = True
+                break
+        self.fetch_complete = completed
+        return self._apply_cap(out, query)
 
     def _parse_cards(self, html: str) -> list[RawListing]:
         out: list[RawListing] = []

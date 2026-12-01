@@ -1,4 +1,4 @@
-<article id="listing-{{ l.id }}" class="card status-{{ l.status.value }}">
+<article id="listing-{{ l.id }}" class="card status-{{ l.status.value }}{% if not l.is_active %} inactive{% endif %}">
   {% set tinfo = transit_info.get(l.id) if transit_info else none %}
   <div class="card-media">
     {% if l.image_url %}
@@ -20,6 +20,7 @@
       {% if l.price_pppw %}<span class="pppw">£{{ '%.0f'|format(l.price_pppw) }} pp/pw</span>{% endif %}
     </div>
     <ul class="facts">
+      {% if not l.is_active %}<li class="delisted">No longer listed</li>{% endif %}
       {% if l.let_agreed %}<li class="let-agreed">Let agreed</li>{% endif %}
       {% if l.beds %}<li>{{ l.beds }} bed</li>{% endif %}
       {% if l.baths %}<li>{{ l.baths }} bath</li>{% endif %}

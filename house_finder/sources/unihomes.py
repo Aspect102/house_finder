@@ -49,6 +49,7 @@ class UnihomesSource(BaseSource):
     def fetch(self, query: SearchQuery) -> list[RawListing]:
         out: list[RawListing] = []
         seen_ids: set[str] = set()
+        completed = False
         for page in range(1, max(1, self.settings.max_pages_per_source) + 1):
             if self._at_cap(len(out), query):
                 break
@@ -80,8 +81,12 @@ class UnihomesSource(BaseSource):
             # UniHomes advertises whether another page exists; stop when it
             # doesn't (requesting page 3 after the end returns the full set).
             has_more = 'initial-properties-has-more-pages="true"' in html
-            if not has_more or added == 0:
+            if not has_more:
+                completed = True
                 break
+            if added == 0:
+                break
+        self.fetch_complete = completed
         return self._apply_cap(out, query)
 
     def _parse_embedded(self, html: str) -> list[RawListing]:

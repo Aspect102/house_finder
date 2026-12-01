@@ -50,6 +50,7 @@ class OnTheMarketSource(BaseSource):
     def fetch(self, query: SearchQuery) -> list[RawListing]:
         out: list[RawListing] = []
         seen_ids: set[str] = set()
+        completed = False
         for page_no in range(1, max(1, self.settings.max_pages_per_source) + 1):
             if self._at_cap(len(out), query):
                 break
@@ -76,7 +77,9 @@ class OnTheMarketSource(BaseSource):
                 added += 1
             # 30 results per page.
             if added == 0 or len(page) < 30:
+                completed = True
                 break
+        self.fetch_complete = completed
         return self._apply_cap(out, query)
 
     def _parse_next_data(self, html: str) -> list[RawListing]:

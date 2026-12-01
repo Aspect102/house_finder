@@ -90,6 +90,7 @@ class OpenRentSource(BaseSource):
         out: list[RawListing] = []
         seen_ids: set[str] = set()
         skip = 0
+        completed = False
         for _ in range(max(1, self.settings.max_pages_per_source)):
             if self._at_cap(len(out), query):
                 break
@@ -128,8 +129,10 @@ class OpenRentSource(BaseSource):
                 out.append(item)
             # 20 results per page; the final page is shorter.
             if len(page) < 20:
+                completed = True
                 break
             skip += 20
+        self.fetch_complete = completed
         return self._apply_cap(out, query)
 
     def _parse_cards(self, html: str) -> list[RawListing]:
