@@ -111,7 +111,7 @@ def test_dedupe_does_not_merge_different_prices():
     with session_scope() as session:
         assert dedupe_listings(session) == 0
         assert session.query(Listing).count() == 2
-        assert all(l.duplicate_of_id is None for l in session.query(Listing))
+        assert all(listing.duplicate_of_id is None for listing in session.query(Listing))
 
 
 def test_api_hides_duplicates():

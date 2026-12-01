@@ -623,3 +623,21 @@ def test_zoopla_total_results_parsing():
     ) == 35
     assert ZooplaSource._total_results('{"pagination":{"totalResults":1234}}') == 1234
     assert ZooplaSource._total_results("<html></html>") is None
+
+
+def test_sqlite_wal_and_missing_index_recreated():
+    from sqlalchemy import text
+
+    from house_finder.db import engine, init_db
+
+    # Simulate an upgraded database that predates the let_agreed index.
+    with engine.begin() as conn:
+        conn.execute(text("DROP INDEX IF EXISTS ix_listings_let_agreed"))
+    init_db()
+    with engine.connect() as conn:
+        mode = conn.execute(text("PRAGMA journal_mode")).scalar()
+        fk = conn.execute(text("PRAGMA foreign_keys")).scalar()
+        indexes = {row[1] for row in conn.execute(text("PRAGMA index_list(listings)"))}
+    assert str(mode).lower() == "wal"
+    assert fk == 1
+    assert "ix_listings_let_agreed" in indexes

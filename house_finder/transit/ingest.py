@@ -547,7 +547,7 @@ def filter_listings_by_routes(
     return filtered, info, warning
 
 
-def _route_indexes(points: list[StopPoint]) -> dict[tuple[str, str], "_NearestIndex"]:
+def _route_indexes(points: list[StopPoint]) -> dict[tuple[str, str], _NearestIndex]:
     grouped: dict[tuple[str, str], list[StopPoint]] = {}
     for point in points:
         grouped.setdefault((point.route_key, point.route_line), []).append(point)

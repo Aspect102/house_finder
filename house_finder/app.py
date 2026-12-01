@@ -22,10 +22,10 @@ from .pipeline import duplicate_sources
 from .profiles import (
     params_from_query,
     profile_apply_qs,
-    profile_sources,
     query_from_params,
     run_profile,
 )
+from .scheduler import get_scheduler, shutdown_scheduler, start_scheduler
 from .schemas import (
     ListingOut,
     NearbyRoute,
@@ -34,20 +34,24 @@ from .schemas import (
     SearchQuery,
     SyncRunOut,
 )
-from .scheduler import get_scheduler, shutdown_scheduler, start_scheduler
 from .sources import available_sources
 from .sync import mark_seen, run_sync
 from .transit import (
     annotate_listings_by_routes,
-    available_routes as transit_available_routes,
     filter_listings_by_routes,
     sync_transit,
+)
+from .transit import (
+    available_routes as transit_available_routes,
 )
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
+# httpx logs every request at INFO, which drowns out the sync logs.
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 log = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent

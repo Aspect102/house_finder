@@ -14,8 +14,6 @@ import re
 
 from ..normalize import (
     detect_area,
-    detect_bills_included,
-    detect_furnished,
     parse_beds,
     parse_postcode,
     parse_price,
@@ -126,7 +124,6 @@ class UnihomesSource(BaseSource):
         address = p.get("addressShort") or p.get("street") or ""
         title = p.get("propertyName") or "Student property"
         desc = p.get("shortDescription") or p.get("description") or ""
-        text = f"{title} {address} {desc}"
 
         path = str(p.get("path") or "").replace("\\/", "/")
         url = path or f"{self.base_url}/property/{pid}"

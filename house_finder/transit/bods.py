@@ -38,7 +38,7 @@ class DatasetMeta:
     bods_compliance: bool | None = None
 
     @classmethod
-    def from_api(cls, data: dict) -> "DatasetMeta":
+    def from_api(cls, data: dict) -> DatasetMeta:
         return cls(
             id=int(data["id"]),
             operator_name=data.get("operatorName") or "",

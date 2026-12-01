@@ -19,8 +19,6 @@ from .db import init_db, session_scope
 from .models import SearchProfile
 from .profiles import (
     params_from_query,
-    profile_sources,
-    query_from_params,
     run_enabled_profiles,
     run_profile,
 )
@@ -200,7 +198,12 @@ def _cmd_transit(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    for _noisy in ("httpx", "httpcore"):
+        logging.getLogger(_noisy).setLevel(logging.WARNING)
     parser = argparse.ArgumentParser(prog="house_finder")
     sub = parser.add_subparsers(dest="command", required=True)
 

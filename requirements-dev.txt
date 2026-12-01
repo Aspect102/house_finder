@@ -1,0 +1,6 @@
+-r requirements.txt
+
+# Dev / test
+pytest==9.2.0
+pytest-asyncio==1.4.1.post1
+ruff==0.17.6

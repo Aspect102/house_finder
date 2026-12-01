@@ -26,11 +26,10 @@ from __future__ import annotations
 import io
 import logging
 import os
-from collections import defaultdict
-from dataclasses import dataclass, field
-from typing import Iterable, Iterator
-
 import xml.etree.ElementTree as ET
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
 
 log = logging.getLogger(__name__)
 

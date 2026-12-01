@@ -18,7 +18,6 @@ from ..normalize import (
     is_available_now,
     parse_beds,
     parse_postcode,
-    parse_price,
 )
 from ..schemas import RawListing, SearchQuery
 from .base import BaseSource, SourceError
@@ -54,11 +53,11 @@ class ZooplaSource(BaseSource):
             f"{self.base_url}/to-rent/property/bath/",
             f"?beds_min={query.min_beds}",
             f"&beds_max={query.max_beds or ''}",
-            f"&price_frequency=per_month",
+            "&price_frequency=per_month",
             f"&price_min={query.min_price or ''}",
             f"&price_max={query.max_price or ''}",
             f"&radius={query.radius_miles}",
-            f"&q=Bath%2C%20Somerset",
+            "&q=Bath%2C%20Somerset",
         ]
         if page > 1:
             # Zoopla paginates with pn= (see <link rel="next">), not page=.

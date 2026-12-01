@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-
 import os
 
 import pytest
@@ -635,8 +634,8 @@ def test_studentpad_detects_empty_results_page():
 
 
 def test_studentpad_packet_builds_size_filter():
-    from house_finder.sources.studentpad import StudentPadSource
     from house_finder.schemas import SearchQuery
+    from house_finder.sources.studentpad import StudentPadSource
 
     packet = StudentPadSource()._packet(SearchQuery(min_beds=6, keywords="Oldfield"))
     assert packet.startswith("<xml><data>")
@@ -648,8 +647,8 @@ def test_studentpad_packet_builds_size_filter():
 
 
 def test_studentpad_no_size_filter_when_unbounded():
-    from house_finder.sources.studentpad import StudentPadSource
     from house_finder.schemas import SearchQuery
+    from house_finder.sources.studentpad import StudentPadSource
 
     packet = StudentPadSource()._packet(SearchQuery(min_beds=0))
     assert "collection_type='property_size'" not in packet

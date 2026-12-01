@@ -10,8 +10,8 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Listing, ListingStatus
 from .geocode import resolve_coords
+from .models import Listing, ListingStatus
 from .normalize import (
     content_hash,
     dedupe_fingerprint,
@@ -222,13 +222,13 @@ def dedupe_listings(session: Session) -> int:
         if len(group) < 2:
             continue
         group.sort(
-            key=lambda l: (
-                _source_rank(l.source),
-                0 if l.is_active else 1,
-                0 if l.latitude is not None else 1,
-                0 if l.price_pcm else 1,
-                l.first_seen or now,
-                l.id or 0,
+            key=lambda listing: (
+                _source_rank(listing.source),
+                0 if listing.is_active else 1,
+                0 if listing.latitude is not None else 1,
+                0 if listing.price_pcm else 1,
+                listing.first_seen or now,
+                listing.id or 0,
             )
         )
         canonical = group[0]

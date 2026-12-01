@@ -17,7 +17,6 @@ from ..normalize import (
     detect_area,
     detect_bills_included,
     detect_furnished,
-    is_available_now,
     parse_beds,
     parse_postcode,
     parse_price,

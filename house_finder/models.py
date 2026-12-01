@@ -138,7 +138,7 @@ class SyncRun(Base):
     updated: Mapped[int] = mapped_column(Integer, default=0)
     errors: Mapped[str] = mapped_column(Text, default="")
 
-    results: Mapped[list["SyncSourceResult"]] = relationship(
+    results: Mapped[list[SyncSourceResult]] = relationship(
         back_populates="run", cascade="all, delete-orphan"
     )
 
@@ -180,7 +180,7 @@ class TransitRoute(Base):
         DateTime(timezone=True), default=utcnow
     )
 
-    stops: Mapped[list["TransitRouteStop"]] = relationship(
+    stops: Mapped[list[TransitRouteStop]] = relationship(
         back_populates="route", cascade="all, delete-orphan"
     )
 

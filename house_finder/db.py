@@ -22,6 +22,24 @@ engine = create_engine(
     future=True,
 )
 
+if _settings.database_url.startswith("sqlite"):
+    from sqlalchemy import event
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(dbapi_connection, _record):  # pragma: no cover - sqlite
+        """WAL + sane defaults so web reads and sync writes coexist.
+
+        The default rollback journal takes a whole-database lock for writes;
+        with the scheduler and the web app sharing one SQLite file, WAL plus a
+        busy timeout avoids spurious "database is locked" errors.
+        """
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
@@ -56,12 +74,25 @@ def _migrate_sqlite() -> None:
                 conn.execute(text(f"ALTER TABLE listings ADD COLUMN {column} {ddl}"))
 
 
+def _ensure_indexes() -> None:
+    """Create indexes declared on the models but missing from the database.
+
+    ``create_all`` never adds indexes to tables that already exist, so a
+    column added later by ``_migrate_sqlite`` (for example ``let_agreed``)
+    would otherwise be unindexed on upgraded databases.
+    """
+    for table in Base.metadata.sorted_tables:
+        for index in table.indexes:
+            index.create(bind=engine, checkfirst=True)
+
+
 def init_db() -> None:
-    """Create all tables. Safe to call repeatedly."""
+    """Create all tables and any missing indexes. Safe to call repeatedly."""
     from . import models  # noqa: F401  (register mappers)
 
     Base.metadata.create_all(bind=engine)
     _migrate_sqlite()
+    _ensure_indexes()
 
 
 @contextmanager
