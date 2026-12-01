@@ -4,7 +4,8 @@ Aggregates student housing listings for **Bath, UK** from multiple portals,
 normalises them into one schema, de-duplicates, tracks **new / seen /
 shortlisted / hidden** state, and serves a searchable web UI.
 
-Enabled by default: **Rightmove, UniHomes, OpenRent, OnTheMarket, Zoopla**.
+Enabled by default: **Rightmove, UniHomes, OpenRent, OnTheMarket, Zoopla,
+StudentPad** (the University of Bath's official private-housing search).
 **SpareRoom** is implemented but opt-in, because it is room-oriented and
 frequently serves an anti-bot challenge.
 
@@ -117,6 +118,33 @@ backfills fingerprints) with:
 python -m house_finder.cli dedupe
 ```
 
+## StudentPad (Bath)
+
+[StudentPad](https://www.bathstudentpad.co.uk/Accommodation) is the University
+of Bath's official private-housing search, and the only source in this tool
+that is not a general-purpose portal. It is an ASP.NET/WebForms site whose
+search runs over an XML web service rather than a query string, so the adapter
+replicates the browser's flow:
+
+1. the search page's XML `oLocal` packet (property-size checkboxes, free-text
+   box) is posted to `Webservices/wsProperty.asmx/searchProperties`, which
+   stores the criteria in the ASP.NET session and returns the
+   `/SearchResults/1` URL;
+2. the server-rendered result cards are parsed, and further pages are fetched
+   from `/propertyLisings/{pfs}/{page}/{requestId}/{auth}`.
+
+Prices are quoted per room or per person, so the adapter converts them to a
+whole-property monthly figure before the pipeline re-checks them.
+
+`HF_STUDENTPAD_URL` selects the site (default `https://www.bathstudentpad.co.uk`).
+Some StudentPad sites only show listings to a signed-in student session; if the
+Bath site returns nothing, copy the `Cookie` header from a signed-in browser
+into `HF_STUDENTPAD_COOKIE`:
+
+```bash
+HF_STUDENTPAD_COOKIE='ASP.NET_SessionId=...; .AUTH=...'
+```
+
 ## Bus routes (BODS)
 
 The sidebar can filter to listings within a walking distance of a stop on one
@@ -225,7 +253,9 @@ Key ones:
 | `HF_SYNC_INTERVAL_MINUTES` | `180` | Scrape interval |
 | `HF_SYNC_ON_STARTUP` | `false` | Run a sync at startup |
 | `HF_DEFAULT_BEDS` | `6` | Default bed count in UI |
-| `HF_SOURCES` | `rightmove,unihomes,openrent,onthemarket,zoopla` | Comma-separated adapters |
+| `HF_SOURCES` | `rightmove,unihomes,openrent,onthemarket,zoopla,studentpad` | Comma-separated adapters |
+| `HF_STUDENTPAD_URL` | `https://www.bathstudentpad.co.uk` | StudentPad site to scrape |
+| `HF_STUDENTPAD_COOKIE` | – | Signed-in `Cookie` header for StudentPad |
 | `HF_MAX_RESULTS_PER_SOURCE` | `60` | Cap per source per sync |
 | `HF_MAX_PAGES_PER_SOURCE` | `6` | Result pages fetched per source |
 | `HF_RESPECT_ROBOTS` | `true` | Honour robots.txt when available |

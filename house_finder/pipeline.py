@@ -172,7 +172,15 @@ def ingest(session: Session, raws: list[RawListing]) -> IngestStats:
 
 
 #: Preference order when choosing the canonical row of a duplicate group.
-SOURCE_PRIORITY = ("rightmove", "openrent", "unihomes", "onthemarket", "zoopla", "spareroom")
+SOURCE_PRIORITY = (
+    "rightmove",
+    "openrent",
+    "unihomes",
+    "studentpad",
+    "onthemarket",
+    "zoopla",
+    "spareroom",
+)
 
 
 def _source_rank(source: str) -> int:

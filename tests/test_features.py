@@ -447,3 +447,105 @@ def test_zoopla_parser_reads_card_markup():
     assert listing.beds == 6
     assert listing.postcode == "BA2"
     assert listing.available_from.lower().startswith("available from")
+
+
+_STUDENTPAD_CARD = """
+<div id="ctl00_ContentPlaceHolder1_Ctrl_SearchResultsWrapper_ctl02_PropertyListingPanel"
+     class="searchListing incElec incGas incWater incClean _hasRoleImg"
+     data-aref="BATHA871" data-pref="BATHP10268249" data-adref="21200118"
+     data-georef="-2.357469--51.381357" data-rid="4856340" data-pid="10268249">
+  <div class="searchLeft">
+    <span class="inc_bills">Available: 01/01/2027</span>
+  </div>
+  <div class="searchRight">
+    <div class="info shadowBorder">
+      <div class="headlinePrice">
+        <div class="priceLeft">
+          <span class="price_from_large">&pound;850</span>
+          <span class="price_from_range">Per room per month</span>
+        </div>
+        <div class="priceRight">
+          <span class="price_from_comparison">&pound;196.15 Per week</span>
+          <span class="locateOnMap" onclick="locateOnMap(this)"
+                data-coords="-2.357469,51.381357">Locate on map</span>
+        </div>
+        <span class="rentIncludes"><em class="utilitiesIncluded">Rent Includes: Electricity, Gas, Water</em></span>
+      </div>
+      <a href="https://www.bathstudentpad.co.uk/Advert/21200118">
+        <h2 class="skiptranslate" title="1 Oldfield Road, Bath">1 Oldfield Road, Bath</h2>
+      </a>
+      <div class="advertDetails">
+        <span class="type">Shared/Whole Property, House</span>
+        <span class="area">Oldfield Park</span>
+        <span class="rooms">6 Rooms (2 Available)</span>
+        <span class="available">01/01/2027</span>
+      </div>
+    </div>
+  </div>
+</div>
+"""
+
+
+def test_studentpad_parser_reads_room_card_as_whole_property():
+    from house_finder.sources.studentpad import StudentPadSource
+
+    listings = StudentPadSource()._parse_cards(_STUDENTPAD_CARD)
+    assert len(listings) == 1
+    listing = listings[0]
+    assert listing.source_id == "21200118"
+    assert listing.url == "https://www.bathstudentpad.co.uk/Advert/21200118"
+    assert listing.beds == 6
+    # £850 per room per month -> whole property.
+    assert listing.price_pcm == 850 * 6
+    assert listing.property_type == "House"
+    assert listing.area == "Oldfield Park"
+    # The card address carries no postcode; the pipeline back-fills it later.
+    assert listing.postcode == ""
+    assert listing.bills_included is True
+    assert listing.available_from == "01/01/2027"
+    assert listing.latitude == pytest.approx(51.381357)
+    assert listing.longitude == pytest.approx(-2.357469)
+    assert listing.image_url.endswith("/PropertyPhoto/10268249/0/0/main_10268249.gif")
+
+
+def test_studentpad_parser_keeps_whole_property_price():
+    from house_finder.sources.studentpad import StudentPadSource
+
+    html = _STUDENTPAD_CARD.replace(
+        "&pound;850", "&pound;2,400"
+    ).replace("Per room per month", "whole property per month")
+    listing = StudentPadSource()._parse_cards(html)[0]
+    assert listing.price_pcm == 2400
+
+
+def test_studentpad_private_hall_is_a_single_room():
+    from house_finder.sources.studentpad import StudentPadSource
+
+    html = _STUDENTPAD_CARD.replace(
+        "Shared/Whole Property, House", "Private Hall, Room"
+    ).replace("6 Rooms (2 Available)", "283 Rooms (283 Available)")
+    listing = StudentPadSource()._parse_cards(html)[0]
+    # A private-hall advert is one room; "N Rooms" is the size of the hall.
+    assert listing.beds == 1
+    assert listing.price_pcm == 850
+
+
+def test_studentpad_packet_builds_size_filter():
+    from house_finder.sources.studentpad import StudentPadSource
+    from house_finder.schemas import SearchQuery
+
+    packet = StudentPadSource()._packet(SearchQuery(min_beds=6, keywords="Oldfield"))
+    assert packet.startswith("<xml><data>")
+    assert "<search_all_box type='text'>Oldfield</search_all_box>" in packet
+    assert "collection_type='property_size'" in packet
+    assert "val='6' feature_id=''>on</val_property_size_6>" in packet
+    assert "val='8plus' feature_id=''>on</val_property_size_8plus>" in packet
+    assert "val_property_size_5" not in packet
+
+
+def test_studentpad_no_size_filter_when_unbounded():
+    from house_finder.sources.studentpad import StudentPadSource
+    from house_finder.schemas import SearchQuery
+
+    packet = StudentPadSource()._packet(SearchQuery(min_beds=0))
+    assert "collection_type='property_size'" not in packet

@@ -46,8 +46,16 @@ class Settings(BaseSettings):
             "openrent",
             "onthemarket",
             "zoopla",
+            "studentpad",
         ]
     )
+
+    # StudentPad powers the official University of Bath accommodation search
+    # (bathstudentpad.co.uk) and similar university sites. HF_STUDENTPAD_URL
+    # selects the site; HF_STUDENTPAD_COOKIE carries a signed-in session
+    # (Cookie header) for sites that hide listings behind a student login.
+    studentpad_url: str = "https://www.bathstudentpad.co.uk"
+    studentpad_cookie: str = ""
 
     # Scraping
     request_timeout: int = 25

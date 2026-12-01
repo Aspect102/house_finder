@@ -7,6 +7,7 @@ from .onthemarket import OnTheMarketSource
 from .openrent import OpenRentSource
 from .rightmove import RightmoveSource
 from .spareroom import SpareRoomSource
+from .studentpad import StudentPadSource
 from .unihomes import UnihomesSource
 from .zoopla import ZooplaSource
 
@@ -17,6 +18,7 @@ _REGISTRY: dict[str, type[BaseSource]] = {
     OpenRentSource.name: OpenRentSource,
     SpareRoomSource.name: SpareRoomSource,
     UnihomesSource.name: UnihomesSource,
+    StudentPadSource.name: StudentPadSource,
 }
 
 
