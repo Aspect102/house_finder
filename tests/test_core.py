@@ -766,3 +766,56 @@ def test_metrics_prime_materialises_series():
     text = metrics.render().decode()
     assert 'house_finder_sync_runs_total{status="success"}' in text
     assert 'source="rightmove"' in text
+
+
+def test_source_status_derivation():
+    from house_finder.models import SyncSourceResult
+
+    assert SyncSourceResult(ok=True, error="").status == "ok"
+    assert SyncSourceResult(ok=True, error="blocked: cloudflare").status == "blocked"
+    assert SyncSourceResult(ok=False, error="boom").status == "error"
+    assert SyncSourceResult(ok=False, error="crash: ValueError()").status == "crash"
+    assert SyncSourceResult(ok=True, error="", login_ok=False).status == "login"
+
+
+def test_run_sync_records_crash_result(monkeypatch):
+    from sqlalchemy import select
+
+    import house_finder.sync as sync_mod
+    from house_finder.models import SyncSourceResult
+    from house_finder.schemas import SearchQuery
+    from house_finder.sources import BaseSource
+
+    class Boom(BaseSource):
+        name = "boom"
+
+        def fetch(self, query):
+            raise ValueError("nope")
+
+    monkeypatch.setattr(sync_mod, "get_sources", lambda names=None: [Boom()])
+    run = sync_mod.run_sync(SearchQuery(min_beds=6, max_results=0), source_names=["boom"], notify=False)
+
+    with session_scope() as s:
+        rows = list(s.scalars(select(SyncSourceResult).where(SyncSourceResult.run_id == run.id)))
+    assert len(rows) == 1
+    assert rows[0].ok is False
+    assert rows[0].status == "crash"
+
+
+def test_metrics_source_health_and_login():
+    from house_finder import metrics
+    from house_finder.models import SyncRun, SyncSourceResult, SyncStatus
+
+    with session_scope() as s:
+        run = SyncRun(status=SyncStatus.SUCCESS, sources="studentpad")
+        s.add(run)
+        s.flush()
+        s.add(
+            SyncSourceResult(run_id=run.id, source="studentpad", ok=True, error="", login_ok=False)
+        )
+        s.add(SyncSourceResult(run_id=run.id, source="rightmove", ok=True, error=""))
+
+    text = metrics.render().decode()
+    assert 'house_finder_source_health{source="studentpad"} 1' in text
+    assert 'house_finder_source_health{source="rightmove"} 2' in text
+    assert 'house_finder_source_login_ok{source="studentpad"} 0' in text

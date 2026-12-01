@@ -48,6 +48,8 @@ class BaseSource(abc.ABC):
     def __init__(self) -> None:
         self.settings = get_settings()
         self._last_request = 0.0
+        #: Login outcome for gated sources: None = n/a, True/False = last try.
+        self.login_ok: bool | None = None
         #: Set by ``fetch`` to True only when a source paged to its natural
         #: end. The sync uses it to delist listings that were not returned
         #: (a truncated fetch must never be treated as "these are all").

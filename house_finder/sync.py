@@ -117,6 +117,7 @@ def _run_sync(
                         found=stats.found,
                         new=stats.new,
                         ok=True,
+                        login_ok=getattr(source, "login_ok", None),
                         duration_ms=int((time.monotonic() - started) * 1000),
                     )
                 )
@@ -171,6 +172,17 @@ def _run_sync(
             metrics.observe_source(source.name, "crash", time.monotonic() - started, 0)
             errors.append(f"{source.name}: {exc!r}")
             log.exception("sync %s crashed", source.name)
+            # Record the crash so the source is never silently missing/green.
+            with session_scope() as session:
+                session.add(
+                    SyncSourceResult(
+                        run_id=run_id,
+                        source=source.name,
+                        ok=False,
+                        error=f"crash: {exc!r}"[:2000],
+                        duration_ms=int((time.monotonic() - started) * 1000),
+                    )
+                )
 
     # Collapse the same property listed on multiple sites onto one row.
     with session_scope() as session:

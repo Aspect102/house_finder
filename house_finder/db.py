@@ -58,20 +58,29 @@ def _migrate_sqlite() -> None:
     from sqlalchemy import inspect, text
 
     inspector = inspect(engine)
-    if "listings" not in inspector.get_table_names():
-        return
-    existing = {c["name"] for c in inspector.get_columns("listings")}
     additions = {
-        "tenancy_start": "DATE",
-        "available_now": "BOOLEAN DEFAULT 0",
-        "let_agreed": "BOOLEAN DEFAULT 0",
-        "dedupe_key": "VARCHAR(200) DEFAULT ''",
-        "duplicate_of_id": "INTEGER",
+        "listings": {
+            "tenancy_start": "DATE",
+            "available_now": "BOOLEAN DEFAULT 0",
+            "let_agreed": "BOOLEAN DEFAULT 0",
+            "dedupe_key": "VARCHAR(200) DEFAULT ''",
+            "duplicate_of_id": "INTEGER",
+        },
+        "sync_source_results": {
+            "login_ok": "BOOLEAN",
+        },
     }
+    tables = set(inspector.get_table_names())
     with engine.begin() as conn:
-        for column, ddl in additions.items():
-            if column not in existing:
-                conn.execute(text(f"ALTER TABLE listings ADD COLUMN {column} {ddl}"))
+        for table, columns in additions.items():
+            if table not in tables:
+                continue
+            existing = {c["name"] for c in inspector.get_columns(table)}
+            for column, ddl in columns.items():
+                if column not in existing:
+                    conn.execute(
+                        text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+                    )
 
 
 def _ensure_indexes() -> None:

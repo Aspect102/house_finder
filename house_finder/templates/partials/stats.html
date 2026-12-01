@@ -13,7 +13,7 @@
 </div>
 {% if source_health %}
 <div class="stat wide">
-  <span class="num">{{ source_health|selectattr('ok')|list|length }}/{{ source_health|length }}</span>
-  <span class="lbl">Sources ok{% for s in source_health if not s.ok %} · {{ s.source }} ✗{% endfor %}</span>
+  <span class="num">{{ source_health|selectattr('status', 'equalto', 'ok')|list|length }}/{{ source_health|length }}</span>
+  <span class="lbl">Sources ok{% for s in source_health if s.status != 'ok' %} · {{ s.source }} ({{ s.status }}){% endfor %}</span>
 </div>
 {% endif %}

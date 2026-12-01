@@ -40,6 +40,16 @@ class SyncStatus(str, enum.Enum):
     FAILED = "failed"
 
 
+#: Health score per source outcome in a sync (higher is healthier).
+SOURCE_STATUS_SCORE = {
+    "ok": 2,
+    "blocked": 1,
+    "login": 1,
+    "error": 0,
+    "crash": 0,
+}
+
+
 class Listing(Base):
     __tablename__ = "listings"
     __table_args__ = (
@@ -153,9 +163,24 @@ class SyncSourceResult(Base):
     new: Mapped[int] = mapped_column(Integer, default=0)
     ok: Mapped[bool] = mapped_column(Boolean, default=True)
     error: Mapped[str] = mapped_column(Text, default="")
+    # None when the source does not log in; True/False otherwise.
+    login_ok: Mapped[bool | None] = mapped_column(Boolean)
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
 
     run: Mapped[SyncRun] = relationship(back_populates="results")
+
+    @property
+    def status(self) -> str:
+        """Coarse outcome: ``ok`` | ``blocked`` | ``login`` | ``error`` | ``crash``."""
+        if self.login_ok is False:
+            return "login"
+        if (self.error or "").startswith("blocked:"):
+            return "blocked"
+        if self.ok:
+            return "ok"
+        if (self.error or "").startswith("crash:"):
+            return "crash"
+        return "error"
 
 
 class TransitRoute(Base):

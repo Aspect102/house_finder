@@ -163,6 +163,7 @@ class _DbCollector:
 
         from .db import SessionLocal
         from .models import (
+            SOURCE_STATUS_SCORE,
             Listing,
             SyncRun,
             SyncSourceResult,
@@ -247,16 +248,27 @@ class _DbCollector:
             )
 
             with SessionLocal() as session:
-                ok = GaugeMetricFamily(
-                    "house_finder_source_ok",
-                    "1 when a source succeeded in the most recent sync.",
+                health = GaugeMetricFamily(
+                    "house_finder_source_health",
+                    "Source health in the most recent sync: 2=ok, 1=degraded (blocked/login), 0=failed.",
                     labels=["source"],
                 )
+                login = GaugeMetricFamily(
+                    "house_finder_source_login_ok",
+                    "1 when the source signed in during the most recent sync.",
+                    labels=["source"],
+                )
+                any_login = False
                 for row in session.scalars(
                     select(SyncSourceResult).where(SyncSourceResult.run_id == last.id)
                 ):
-                    ok.add_metric([row.source], 1 if row.ok else 0)
-                yield ok
+                    health.add_metric([row.source], SOURCE_STATUS_SCORE.get(row.status, 0))
+                    if row.login_ok is not None:
+                        login.add_metric([row.source], 1 if row.login_ok else 0)
+                        any_login = True
+                yield health
+                if any_login:
+                    yield login
                 yield GaugeMetricFamily(
                     "house_finder_transit_routes_total",
                     "Transit routes cached.",

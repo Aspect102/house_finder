@@ -168,13 +168,16 @@ class StudentPadSource(BaseSource):
             resp.raise_for_status()
             data = resp.json()
         except (httpx.HTTPError, ValueError) as exc:
+            self.login_ok = False
             log.warning("studentpad: login request failed: %s", exc)
             return False
         payload = data.get("d") if isinstance(data, dict) else None
         if isinstance(payload, str) and "<status>OKAY</status>" in payload:
+            self.login_ok = True
             log.info("studentpad: signed in as %s", email)
             return True
         detail = _strip_tags(payload or "") if isinstance(payload, str) else "no response"
+        self.login_ok = False
         log.warning("studentpad: login rejected (%s)", detail[:160])
         return False
 

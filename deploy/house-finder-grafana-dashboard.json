@@ -130,19 +130,31 @@
       "id": 10,
       "type": "stat",
       "title": "Source health (last sync)",
+      "description": "2 = OK, 1 = degraded (blocked or login failed), 0 = failed.",
       "description": "1 = ok, 0 = blocked or failed.",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 30 },
+      "gridPos": { "h": 8, "w": 6, "x": 0, "y": 30 },
       "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "orientation": "vertical", "colorMode": "background", "graphMode": "none", "justifyMode": "auto", "textMode": "value_and_name" },
-      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }, "mappings": [ { "type": "value", "options": { "0": { "text": "Down", "index": 0 }, "1": { "text": "OK", "index": 1 } } } ] }, "overrides": [] },
-      "targets": [ { "refId": "A", "expr": "house_finder_source_ok{source=~\"$source\"}", "legendFormat": "{{source}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ]
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "#EAB839", "value": 1 }, { "color": "green", "value": 2 } ] }, "mappings": [ { "type": "value", "options": { "0": { "text": "Failed", "index": 0 }, "1": { "text": "Degraded", "index": 1 }, "2": { "text": "OK", "index": 2 } } } ] }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "house_finder_source_health{source=~\"$source\"}", "legendFormat": "{{source}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ]
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "Source login (last sync)",
+      "description": "1 = signed in, 0 = login failed. Only sources that log in appear.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 6, "x": 6, "y": 30 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "orientation": "vertical", "colorMode": "background", "graphMode": "none", "justifyMode": "auto", "textMode": "value_and_name" },
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }, "mappings": [ { "type": "value", "options": { "0": { "text": "Login failed", "index": 0 }, "1": { "text": "Signed in", "index": 1 } } } ] }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "house_finder_source_login_ok{source=~\"$source\"}", "legendFormat": "{{source}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ]
     },
     {
       "id": 11,
       "type": "timeseries",
       "title": "Source fetch rate by result",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 30 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 30 },
       "options": { "legend": { "displayMode": "table", "placement": "bottom", "showLegend": true, "calcs": ["lastNotNull"] }, "tooltip": { "mode": "multi", "sort": "desc" } },
       "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10, "showPoints": "never", "lineInterpolation": "smooth" } }, "overrides": [] },
       "targets": [ { "refId": "A", "expr": "sum by (source, result) (rate(house_finder_source_fetch_total{source=~\"$source\"}[$__rate_interval]))", "legendFormat": "{{source}} · {{result}}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ]
@@ -226,6 +238,6 @@
   "timezone": "browser",
   "title": "House Finder — Bath student housing",
   "uid": "house-finder",
-  "version": 1,
+  "version": 2,
   "weekStart": "monday"
 }

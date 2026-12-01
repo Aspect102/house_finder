@@ -291,6 +291,8 @@ def _stats_context(db: Session) -> dict:
                 "source": result.source,
                 "found": result.found,
                 "ok": result.ok,
+                "status": result.status,
+                "login_ok": result.login_ok,
                 "error": result.error,
             }
             for result in db.scalars(
