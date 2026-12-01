@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
+from . import metrics
 from .config import get_settings
 from .db import session_scope
 from .models import Listing, ListingStatus, SyncRun, SyncSourceResult, SyncStatus
@@ -62,6 +63,7 @@ def _run_sync(
     notify: bool = True,
 ) -> SyncRun:
     """The sync body; call :func:`run_sync` instead (it holds the lock)."""
+    started_at = time.monotonic()
     settings = get_settings()
     query = query or SearchQuery(
         min_beds=settings.default_beds,
@@ -104,6 +106,7 @@ def _run_sync(
                         session, source.name, {r.source_id for r in raws}, query
                     )
                     if dropped:
+                        metrics.SYNC_DELISTED.inc(dropped)
                         log.info(
                             "sync %s: %d listing(s) delisted", source.name, dropped
                         )
@@ -130,6 +133,9 @@ def _run_sync(
                 stats.new,
                 stats.updated,
             )
+            metrics.observe_source(
+                source.name, "ok", time.monotonic() - started, stats.found
+            )
         except SourceBlocked as exc:
             # A known anti-bot block (e.g. OpenRent from a datacenter IP) is a
             # benign skip, not a failure: record it but keep the run successful.
@@ -145,8 +151,10 @@ def _run_sync(
                         duration_ms=int((time.monotonic() - started) * 1000),
                     )
                 )
+            metrics.observe_source(source.name, "blocked", time.monotonic() - started, 0)
             ok_count += 1
         except SourceError as exc:
+            metrics.observe_source(source.name, "error", time.monotonic() - started, 0)
             errors.append(f"{source.name}: {exc}")
             log.warning("sync %s failed: %s", source.name, exc)
             with session_scope() as session:
@@ -160,6 +168,7 @@ def _run_sync(
                     )
                 )
         except Exception as exc:  # pragma: no cover - unexpected
+            metrics.observe_source(source.name, "crash", time.monotonic() - started, 0)
             errors.append(f"{source.name}: {exc!r}")
             log.exception("sync %s crashed", source.name)
 
@@ -205,6 +214,13 @@ def _run_sync(
         except Exception:  # pragma: no cover
             log.exception("price-drop notification failed")
 
+    metrics.observe_sync(
+        status.value,
+        time.monotonic() - started_at,
+        found=total_found,
+        new=total_new,
+        updated=total_updated,
+    )
     with session_scope() as session:
         return session.get(SyncRun, run_id)
 

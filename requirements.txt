@@ -8,6 +8,7 @@ pydantic-settings==2.16.2
 sqlalchemy==2.1.8
 httpx==0.28.1
 apscheduler==3.11.3
+prometheus-client==0.26.0
 
 # Optional: headless-browser fallback for JS-heavy sources (Zoopla).
 # Also run: playwright install chromium

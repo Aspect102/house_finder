@@ -8,6 +8,7 @@ from email.message import EmailMessage
 
 import httpx
 
+from . import metrics
 from .config import get_settings
 from .models import Listing
 
@@ -28,18 +29,23 @@ def _build_message(listings: list[Listing]) -> str:
     return "\n".join(lines)
 
 
-def _dispatch(body: str, subject: str) -> None:
+def _dispatch(body: str, subject: str, kind: str) -> None:
     settings = get_settings()
+    sent = False
     if settings.webhook_url:
         _send_webhook(settings.webhook_url, body)
+        sent = True
     if settings.smtp_host and settings.email_to:
         _send_email(body, subject)
+        sent = True
+    if sent:
+        metrics.NOTIFICATIONS.labels(kind).inc()
 
 
 def notify_new_listings(listings: list[Listing]) -> None:
     if not listings:
         return
-    _dispatch(_build_message(listings), "House Finder: new listings")
+    _dispatch(_build_message(listings), "House Finder: new listings", "new")
 
 
 def notify_price_drops(listings: list[Listing]) -> None:
@@ -57,7 +63,7 @@ def notify_price_drops(listings: list[Listing]) -> None:
             f"• [{listing.title or 'Listing'}]({listing.url}) — "
             f"{was} → {now} ({listing.source})"
         )
-    _dispatch("\n".join(lines), "House Finder: price drops")
+    _dispatch("\n".join(lines), "House Finder: price drops", "price_drop")
 
 
 def _send_webhook(url: str, body: str) -> None:

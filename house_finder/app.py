@@ -4,23 +4,30 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlencode
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
-from fastapi.responses import (
-    HTMLResponse,
-    PlainTextResponse,
-    RedirectResponse,
+from fastapi import (
+    Depends,
+    FastAPI,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
 )
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import __version__
+from . import metrics as metrics_mod
 from .config import get_settings
 from .db import get_db, init_db
 from .models import (
@@ -80,6 +87,24 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="House Finder", version=__version__, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+
+_PATH_ID_RE = re.compile(r"/\d+")
+
+
+@app.middleware("http")
+async def _metrics_middleware(request: Request, call_next):
+    if request.url.path == "/metrics":
+        return await call_next(request)
+    started = time.perf_counter()
+    response = await call_next(request)
+    endpoint = _PATH_ID_RE.sub("/{id}", request.url.path)
+    metrics_mod.HTTP_LATENCY.labels(request.method, endpoint).observe(
+        time.perf_counter() - started
+    )
+    metrics_mod.HTTP_REQUESTS.labels(
+        request.method, endpoint, str(response.status_code)
+    ).inc()
+    return response
 
 
 # --------------------------------------------------------------------------
@@ -1032,59 +1057,7 @@ def api_source_health(db: Session = Depends(get_db)):
     }
 
 
-@app.get("/metrics", response_class=PlainTextResponse)
-def metrics(db: Session = Depends(get_db)):
-    """Prometheus text exposition (no client library needed)."""
-    by_status = db.execute(
-        select(Listing.status, func.count())
-        .where(Listing.duplicate_of_id.is_(None))
-        .group_by(Listing.status)
-    ).all()
-    by_source = db.execute(
-        select(Listing.source, func.count())
-        .where(Listing.is_active.is_(True), Listing.duplicate_of_id.is_(None))
-        .group_by(Listing.source)
-    ).all()
-    total = db.scalar(
-        select(func.count()).select_from(Listing).where(Listing.duplicate_of_id.is_(None))
-    ) or 0
-    active = db.scalar(
-        select(func.count())
-        .select_from(Listing)
-        .where(Listing.is_active.is_(True), Listing.duplicate_of_id.is_(None))
-    ) or 0
-    let_agreed = db.scalar(
-        select(func.count())
-        .select_from(Listing)
-        .where(Listing.let_agreed.is_(True), Listing.duplicate_of_id.is_(None))
-    ) or 0
-    last_run = db.scalars(
-        select(SyncRun).order_by(SyncRun.started_at.desc()).limit(1)
-    ).first()
-
-    out = [
-        "# HELP house_finder_listings_total Listings after cross-source dedupe.",
-        "# TYPE house_finder_listings_total gauge",
-        f"house_finder_listings_total {total}",
-        "# HELP house_finder_listings_active Active (not delisted) listings.",
-        "# TYPE house_finder_listings_active gauge",
-        f"house_finder_listings_active {active}",
-        "# HELP house_finder_listings_let_agreed Listings flagged let agreed.",
-        "# TYPE house_finder_listings_let_agreed gauge",
-        f"house_finder_listings_let_agreed {let_agreed}",
-    ]
-    for status, count in by_status:
-        key = status.value if hasattr(status, "value") else str(status)
-        out.append(f'house_finder_listings_by_status{{status="{key}"}} {count}')
-    for source, count in by_source:
-        out.append(f'house_finder_listings_by_source{{source="{source}"}} {count}')
-    if last_run is not None:
-        started = last_run.started_at.timestamp() if last_run.started_at else 0
-        out += [
-            "# HELP house_finder_last_sync_started_seconds Unix time of the last sync.",
-            "# TYPE house_finder_last_sync_started_seconds gauge",
-            f"house_finder_last_sync_started_seconds {started:.0f}",
-            f"house_finder_last_sync_found {last_run.found}",
-            f"house_finder_last_sync_new {last_run.new}",
-        ]
-    return PlainTextResponse("\n".join(out) + "\n")
+@app.get("/metrics", response_class=Response)
+def metrics():
+    """Prometheus exposition (text format 0.0.4)."""
+    return Response(content=metrics_mod.render(), media_type=metrics_mod.CONTENT_TYPE)

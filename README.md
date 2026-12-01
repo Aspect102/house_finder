@@ -51,8 +51,10 @@ frequently serves an anti-bot challenge.
   cron/systemd.
 - **Notifications** — email (SMTP) and webhook (Discord/Slack) for new matches
   and price drops.
-- **Ops** — Prometheus `/metrics`, a `/api/source-health` endpoint, and
-  `house_finder.cli backup` (with a daily systemd timer) for the SQLite DB.
+- **Ops** — a rich Prometheus `/metrics` (HTTP latency, sync/source timings,
+  notification and process stats, plus DB-backed gauges), an
+  `/api/source-health` endpoint, and `house_finder.cli backup` (daily systemd
+  timer) for the SQLite database.
 - **REST API + HTMX web UI**.
 
 ## Quick start

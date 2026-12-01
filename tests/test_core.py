@@ -738,3 +738,22 @@ def test_rightmove_structured_let_agreed():
     )
     assert listing is not None
     assert listing.let_agreed is True
+
+
+def test_metrics_are_rich():
+    from fastapi.testclient import TestClient
+
+    from house_finder.app import app
+
+    with TestClient(app) as client:
+        client.get("/api/health")
+        text = client.get("/metrics").text
+    assert "house_finder_build_info" in text
+    assert "house_finder_listings_total" in text
+    assert "house_finder_http_requests_total" in text
+    assert 'endpoint="/api/health"' in text
+    assert "house_finder_sync_runs_total" in text
+    assert "house_finder_source_fetch_total" in text
+    # Standard process/platform collectors.
+    assert "process_cpu_seconds_total" in text
+    assert "python_info" in text
