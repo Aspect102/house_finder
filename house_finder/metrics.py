@@ -110,6 +110,25 @@ def observe_source(source: str, result: str, duration_s: float, found: int) -> N
     SOURCE_LISTINGS.labels(source).set(found)
 
 
+def prime(sources: list[str] | None = None) -> None:
+    """Materialise zero-valued series so the dashboard has data at rest.
+
+    Labelled counters/histograms only appear once a labelled series has
+    been touched; without this a freshly restarted process shows "No data"
+    on the sync/source panels until the next sync.
+    """
+    for status in ("success", "partial", "failed"):
+        SYNC_RUNS.labels(status)
+        SYNC_DURATION.labels(status)
+    for kind in ("new", "price_drop"):
+        NOTIFICATIONS.labels(kind)
+    for source in sources or []:
+        SOURCE_DURATION.labels(source)
+        SOURCE_LISTINGS.labels(source).set(0)
+        for result in ("ok", "blocked", "error", "crash"):
+            SOURCE_FETCH.labels(source, result)
+
+
 def observe_sync(
     status: str, duration_s: float, *, found: int, new: int, updated: int
 ) -> None:

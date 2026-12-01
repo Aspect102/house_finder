@@ -106,7 +106,8 @@
       "fieldConfig": { "defaults": { "unit": "s", "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 0, "showPoints": "never", "lineInterpolation": "smooth" } }, "overrides": [] },
       "targets": [
         { "refId": "A", "expr": "histogram_quantile(0.5, sum by (le) (increase(house_finder_sync_duration_seconds_bucket[24h])))", "legendFormat": "p50", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } },
-        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (increase(house_finder_sync_duration_seconds_bucket[24h])))", "legendFormat": "p95", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
+        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (increase(house_finder_sync_duration_seconds_bucket[24h])))", "legendFormat": "p95", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } },
+        { "refId": "C", "expr": "house_finder_last_sync_duration_seconds", "legendFormat": "last run", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
       ]
     },
     {

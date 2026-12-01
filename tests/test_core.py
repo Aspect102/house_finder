@@ -757,3 +757,12 @@ def test_metrics_are_rich():
     # Standard process/platform collectors.
     assert "process_cpu_seconds_total" in text
     assert "python_info" in text
+
+
+def test_metrics_prime_materialises_series():
+    from house_finder import metrics
+
+    metrics.prime(["rightmove"])
+    text = metrics.render().decode()
+    assert 'house_finder_sync_runs_total{status="success"}' in text
+    assert 'source="rightmove"' in text

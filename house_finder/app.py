@@ -80,6 +80,7 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    metrics_mod.prime(available_sources())
     start_scheduler()
     yield
     shutdown_scheduler()
