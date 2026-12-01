@@ -67,6 +67,7 @@ _ROOMS_RE = re.compile(r"(\d+)\s*Rooms?", re.IGNORECASE)
 _COORDS_RE = re.compile(r'data-coords="(-?[\d.]+),\s*(-?[\d.]+)"')
 _SKIP_TRANSLATE_RE = re.compile(r'class="[^"]*skiptranslate[^"]*"[^>]*>(.*?)</', re.DOTALL)
 _INCLUDES_CLASS_RE = re.compile(r"\binc[A-Z][A-Za-z]*\b")
+_LOGIN_GATE_RE = re.compile(r"restricted to university students only", re.IGNORECASE)
 
 _AUTH_CHARS = string.ascii_letters + string.digits
 
@@ -184,6 +185,11 @@ class StudentPadSource(BaseSource):
         log.warning("studentpad: login rejected (%s)", detail[:160])
         return False
 
+    @staticmethod
+    def _login_gate(html: str) -> bool:
+        """True when the results page is the signed-in-students-only wall."""
+        return bool(_LOGIN_GATE_RE.search(html or ""))
+
     # ---- search packet ----------------------------------------------
     def _sizes(self, query: SearchQuery) -> list[str]:
         """Map a bed range onto the site's fixed property-size checkboxes."""
@@ -253,6 +259,12 @@ class StudentPadSource(BaseSource):
 
         html = self._get(results_url)
         listings = self._parse_cards(html)
+        if not listings and self._login_gate(html):
+            log.warning(
+                "studentpad: results are restricted to signed-in students \u2014 set "
+                "HF_STUDENTPAD_EMAIL/HF_STUDENTPAD_PASSWORD or HF_STUDENTPAD_COOKIE"
+            )
+            return []
         request_id, pfs = self._paging_tokens(html)
 
         page = 2

@@ -566,6 +566,62 @@ def test_studentpad_private_hall_login_posts_credentials(monkeypatch):
     assert calls["json"] == {"email": "student@bath.ac.uk", "password": "secret"}
 
 
+def test_studentpad_login_skipped_without_credentials(monkeypatch):
+    from types import SimpleNamespace
+
+    from house_finder.sources import studentpad as sp
+
+    src = sp.StudentPadSource()
+    src.settings = SimpleNamespace(studentpad_email="", studentpad_password="")
+
+    def _boom():
+        raise AssertionError("login must not make a request without credentials")
+
+    monkeypatch.setattr(src, "_client", _boom)
+    assert src._login() is False
+
+
+def test_studentpad_login_rejection_is_false(monkeypatch):
+    from types import SimpleNamespace
+
+    from house_finder.sources import studentpad as sp
+
+    class _Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "d": "<xml><status>FAILED</status>"
+                "<loginstatus>Incorrect Username/Password</loginstatus></xml>"
+            }
+
+    class _Client:
+        def post(self, url, json=None, headers=None):
+            return _Resp()
+
+    src = sp.StudentPadSource()
+    src.settings = SimpleNamespace(
+        studentpad_email="student@bath.ac.uk", studentpad_password="wrong"
+    )
+    monkeypatch.setattr(src, "_client", lambda: _Client())
+    monkeypatch.setattr(src, "_throttle", lambda: None)
+    monkeypatch.setattr(src, "_robots_allows", lambda url: True)
+
+    assert src._login() is False
+
+
+def test_studentpad_detects_login_gate():
+    from house_finder.sources.studentpad import StudentPadSource
+
+    gate = (
+        "<p>The search results are restricted to university students only. "
+        "To access your results please login below.</p>"
+    )
+    assert StudentPadSource._login_gate(gate) is True
+    assert StudentPadSource._login_gate("<div>normal results</div>") is False
+
+
 def test_studentpad_packet_builds_size_filter():
     from house_finder.sources.studentpad import StudentPadSource
     from house_finder.schemas import SearchQuery
