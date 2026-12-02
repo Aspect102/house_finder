@@ -44,9 +44,16 @@ _AVAIL_RE = re.compile(
 )
 _TAG_RE = re.compile(r"<[^>]+>")
 
+#: Markup that only a real results page carries. Its presence means the
+#: page is results, whatever else it contains.
+_CARD_MARKERS = ("search-property-card", "data-listing-id")
+
+#: Unambiguous anti-bot interstitial markers. Deliberately excludes bare
+#: "captcha": OpenRent's normal pages embed a Cloudflare Turnstile widget
+#: (for the login modal) that mentions it, which used to false-positive and
+#: made every fetch look blocked.
 _BLOCK_MARKERS = (
     "human verification",
-    "captcha",
     "just a moment",
     "cf-challenge",
     "attention required",
@@ -62,8 +69,14 @@ _BLOCK_MARKERS = (
 
 
 def _looks_blocked(html: str) -> bool:
-    """True when the page is an anti-bot challenge rather than results."""
+    """True only when the page is a challenge rather than a results page.
+
+    Listing markup is decisive: if cards are present the page is results,
+    so page-wide text like the Turnstile widget's "captcha" is ignored.
+    """
     low = (html or "").lower()
+    if any(marker in low for marker in _CARD_MARKERS):
+        return False
     return any(marker in low for marker in _BLOCK_MARKERS)
 
 

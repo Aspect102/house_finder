@@ -819,3 +819,17 @@ def test_metrics_source_health_and_login():
     assert 'house_finder_source_health{source="studentpad"} 1' in text
     assert 'house_finder_source_health{source="rightmove"} 2' in text
     assert 'house_finder_source_login_ok{source="studentpad"} 0' in text
+
+
+def test_openrent_block_detection_ignores_turnstile():
+    from house_finder.sources.openrent import _looks_blocked
+
+    # A real results page that also carries the Turnstile login widget.
+    results = (
+        '<a class="pli search-property-card" data-listing-id="1"></a>'
+        '<div class="js-captcha" data-turnstile-action="account_logon"></div>'
+    )
+    assert _looks_blocked(results) is False
+    # A genuine interstitial (no cards).
+    assert _looks_blocked("<title>Just a moment...</title>checking your browser") is True
+    assert _looks_blocked('<div class="awswaf"></div>') is True
