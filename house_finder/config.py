@@ -47,6 +47,7 @@ class Settings(BaseSettings):
             "onthemarket",
             "zoopla",
             "studentpad",
+            "afs",
         ]
     )
 

@@ -276,7 +276,7 @@ Key ones:
 | `HF_SYNC_INTERVAL_MINUTES` | `180` | Scrape interval |
 | `HF_SYNC_ON_STARTUP` | `false` | Run a sync at startup |
 | `HF_DEFAULT_BEDS` | `6` | Default bed count in UI |
-| `HF_SOURCES` | `rightmove,unihomes,openrent,onthemarket,zoopla,studentpad` | Comma-separated adapters |
+| `HF_SOURCES` | `rightmove,unihomes,openrent,onthemarket,zoopla,studentpad,afs` | Comma-separated adapters |
 | `HF_STUDENTPAD_URL` | `https://www.bathstudentpad.co.uk` | StudentPad site to scrape |
 | `HF_STUDENTPAD_EMAIL` | – | University account for the StudentPad login |
 | `HF_STUDENTPAD_PASSWORD` | – | Password for `HF_STUDENTPAD_EMAIL` |

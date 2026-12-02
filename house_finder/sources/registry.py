@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .afs import AccommodationForStudentsSource
 from .base import BaseSource
 from .onthemarket import OnTheMarketSource
 from .openrent import OpenRentSource
@@ -19,6 +20,7 @@ _REGISTRY: dict[str, type[BaseSource]] = {
     SpareRoomSource.name: SpareRoomSource,
     UnihomesSource.name: UnihomesSource,
     StudentPadSource.name: StudentPadSource,
+    AccommodationForStudentsSource.name: AccommodationForStudentsSource,
 }
 
 

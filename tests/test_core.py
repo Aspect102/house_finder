@@ -833,3 +833,78 @@ def test_openrent_block_detection_ignores_turnstile():
     # A genuine interstitial (no cards).
     assert _looks_blocked("<title>Just a moment...</title>checking your browser") is True
     assert _looks_blocked('<div class="awswaf"></div>') is True
+
+
+def test_afs_source_is_registered():
+    from house_finder.sources import available_sources
+
+    assert "afs" in available_sources()
+
+
+def test_afs_parses_property():
+    from house_finder.sources.afs import AccommodationForStudentsSource
+
+    listing = AccommodationForStudentsSource()._from_property(
+        {
+            "id": "61415",
+            "propertyType": "house",
+            "occupancy": {"total": 6, "available": 6},
+            "coordinates": {"lat": 51.38, "lon": -2.36},
+            "address": {
+                "address1": "1",
+                "address2": "Windsor place",
+                "city": "Bath",
+                "area": "City Centre",
+                "postcode": "BA13DF",
+            },
+            "terms": {
+                "rentPpw": {"value": 190},
+                "bills": ["water", "gas"],
+                "billsIncluded": "all",
+            },
+            "numberOfBathrooms": 2,
+            "isSoldOut": False,
+            "accommodationProvider": {"name": "Joint Living"},
+            "url": "/property/61415-6-bed-house-city-centre-bath",
+            "images": [{"url": "https://img.example/x.jpg"}],
+            "contracts": [{"startDate": "2027-07-01T00:00:00", "numberOfWeeks": 52}],
+        }
+    )
+    assert listing.source == "afs"
+    assert listing.source_id == "61415"
+    assert listing.beds == 6
+    assert listing.price_pcm == round(190 * 6 * 52 / 12)
+    assert listing.postcode == "BA1 3DF"
+    assert listing.area == "City Centre"
+    assert listing.bills_included is True
+    assert listing.url == (
+        "https://www.accommodationforstudents.com/property/"
+        "61415-6-bed-house-city-centre-bath"
+    )
+    assert listing.available_from == "2027-07-01"
+    assert listing.latitude == 51.38
+    assert "Windsor place" in listing.title
+
+
+def test_afs_flags_sold_out():
+    from house_finder.sources.afs import AccommodationForStudentsSource
+
+    listing = AccommodationForStudentsSource()._from_property(
+        {
+            "id": "1",
+            "propertyType": "flat",
+            "occupancy": {"total": 1, "available": 0},
+            "address": {"postcode": "BA11AA"},
+            "terms": {"rentPpw": {"value": 100}},
+        }
+    )
+    assert listing is not None
+    assert listing.let_agreed is True
+
+
+def test_afs_extract_payload_handles_embedded_json():
+    from house_finder.sources.afs import _extract_payload
+
+    assert _extract_payload('{"criteria": {}, "properties": [], "numberOfResults": 0}')
+    assert _extract_payload('junk <script>{"criteria": {}, "numberOfResults": 5}</script>')
+    assert _extract_payload("<html>no json here</html>") is None
